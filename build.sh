@@ -50,8 +50,14 @@ export GOWORK=off GOTOOLCHAIN="${GOTOOLCHAIN_BIND:-go1.26.11}"
 cp "$NINA/go.mod" "$cache/go.mod.keep"; cp "$NINA/go.sum" "$cache/go.sum.keep"
 trap 'cp "$cache/go.mod.keep" "$NINA/go.mod"; cp "$cache/go.sum.keep" "$NINA/go.sum"' EXIT
 mkdir -p "$cache/whisper-stub" && printf 'module github.com/ggerganov/whisper.cpp/bindings/go\n\ngo 1.22\n' > "$cache/whisper-stub/go.mod"
+# her Google Services plugin is its own module (nina-google-plugin, requiring nina-live): linked by mobile/, so for the
+# build nina-live requires it from the checkout beside (nina-google-plugin's own nina-live is this one: the main module)
+GPLUG="$REPO_ROOT/nina-google-plugin"
+[ -f "$GPLUG/go.mod" ] || { echo "no nina-google-plugin beside nina-live ($GPLUG): git clone git@github.com:nina-ai-dev/nina-google-plugin.git" >&2; exit 1; }
 (cd "$NINA" && go mod edit -replace "github.com/nina-ai-dev/fsttm-live=$FSTTM" \
-   -replace "github.com/ggerganov/whisper.cpp/bindings/go=$cache/whisper-stub" && go mod tidy > /dev/null 2>&1 || true)
+   -replace "github.com/ggerganov/whisper.cpp/bindings/go=$cache/whisper-stub" \
+   -require "github.com/nina-ai-dev/nina-google-plugin@v0.0.0" -replace "github.com/nina-ai-dev/nina-google-plugin=$GPLUG" \
+   && go mod tidy > /dev/null 2>&1 || true)
 (cd "$NINA" && PATH="$HOME/go/bin:$PATH" "$gomobile" bind -target=$GOTARGET -androidapi $API -javapkg live.fsttm \
   -o "$out/bridge.aar" github.com/nina-ai-dev/fsttm-live/pkg/mobile github.com/nina-ai-dev/nina-live/mobile)
 (cd "$out" && unzip -q -o bridge.aar classes.jar "jni/$ABI/*" && cp jni/$ABI/*.so "apk/lib/$ABI/")
