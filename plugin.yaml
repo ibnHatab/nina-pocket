@@ -1,7 +1,7 @@
 # nina-pocket's Android plugin (nina-live docs/design/plugins.md): built into the app (the official marketplace lists it
 # as builtin). Endpoints: no Metis domain of its own; its parts meet the persona's interfaces (the user, 2026-11-28:
 # "android plugin goes directly with app ... respect interfaces ... media player and android intents").
-name: android
+name: nina-android
 kind: endpoints
 version: 0.1.0
 line: "the phone or tablet itself: its media player plays her music, and it opens pages, the dialer, messages, maps and apps for her"
