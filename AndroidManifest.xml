@@ -9,7 +9,9 @@
   <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
   <uses-permission android:name="android.permission.INTERNET"/>
   <!-- the device's text-to-speech service (her setup's narration; Android 11+ needs it declared) -->
-  <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
+  <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
+    <!-- the Android plugin's open_app: the launcher's apps by name (Android 11+ needs them declared) -->
+    <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent></queries>
   <application android:label="Nina" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher"
       android:allowBackup="false" android:usesCleartextTraffic="true"
       android:extractNativeLibs="true" android:debuggable="true">
