@@ -45,10 +45,10 @@ func start(ctx context.Context, files string) (*dialogue.Dialogue, error) {
 		return nil, fmt.Errorf("her config: %w", err)
 	}
 	a, err := app.New(ctx, c, app.Backends{Device: app.NoDevice{}, // no home devices: an empty house (nina/home.map.json)
-		Music:   androidMusic{},              // the Android plugin: the app's media player is the music domain's backend
-		Tools:   []tasks.Tool{intentsTool()}, // and its intents tool (opens things on the device)
+		Music:   androidMusic{},                   // the Android plugin: the app's media player is the music domain's backend
+		Tools:   []tasks.Tool{intentsTool(files)}, // and its intents tool (opens things on the device)
 		Restart: func() { fmobile.Act("app.restart", nil) },
-		Has:     []string{"android"}}) // for the plugins' needs: her app on a phone or tablet, no Home Assistant // her app reopens itself after the setup wrote keys
+		Has:     []string{"android", "android-actions/1"}}) // for the plugins' needs: her app on a phone or tablet (its action set 1), no Home Assistant
 	if err != nil {
 		return nil, err
 	}

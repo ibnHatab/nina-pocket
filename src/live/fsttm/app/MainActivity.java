@@ -315,8 +315,10 @@ public class MainActivity extends Activity implements Speaker, Device {
                     radioVolume = (float) Math.max(0, Math.min(1, a.getDouble("volume")));
                     runOnUiThread(new Runnable() { public void run() { if (radio != null) radio.setVolume(radioVolume, radioVolume); }});
                     return ok("volume");
-                case "intent.open": // the Android plugin's intents tool (nina-live mobile/android.go): only opens things
-                    return openIntent(a);
+                case "intent.build": // the Android plugin's tool (nina/android.go, its table): an allow-listed action only
+                    return buildIntent(a);
+                case "app.open": // an app by its label
+                    return openApp(a.optString("name"));
                 case "alarm.set": {
                     Intent i = new Intent(AlarmClock.ACTION_SET_ALARM)
                             .putExtra(AlarmClock.EXTRA_HOUR, a.getInt("hour"))
@@ -349,83 +351,62 @@ public class MainActivity extends Activity implements Speaker, Device {
         }
     }
 
-    // openIntent: one of the Android plugin's intents as an Android intent that only opens something: the person
-    // finishes the act in the app that opens (a number dialled, not called; a message composed, not sent).
-    String openIntent(JSONObject a) throws Exception {
-        String kind = a.optString("intent");
-        android.net.Uri u;
-        Intent i;
-        switch (kind) {
-            case "open_url": {
-                String url = a.optString("url").trim();
-                if (!url.startsWith("http://") && !url.startsWith("https://")) url = "https://" + url;
-                return opened(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)), "the page " + url);
-            }
-            case "web_search": {
-                String q = a.optString("query");
-                i = new Intent(Intent.ACTION_WEB_SEARCH).putExtra(android.app.SearchManager.QUERY, q);
-                String r = opened(i, "a web search for " + q);
-                if (!r.contains("\"error\"")) return r;
-                return opened(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com/search?q=" + android.net.Uri.encode(q))), "a web search for " + q);
-            }
-            case "dial":
-                return opened(new Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + android.net.Uri.encode(a.optString("number")))), "the dialer with " + a.optString("number"));
-            case "sms":
-                i = new Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:" + android.net.Uri.encode(a.optString("number")))).putExtra("sms_body", a.optString("text"));
-                return opened(i, "a text message to " + a.optString("number") + ", ready to send");
-            case "email":
-                u = android.net.Uri.parse("mailto:" + android.net.Uri.encode(a.optString("to")) + "?subject=" + android.net.Uri.encode(a.optString("subject")) + "&body=" + android.net.Uri.encode(a.optString("text")));
-                return opened(new Intent(Intent.ACTION_SENDTO, u), "an email to " + a.optString("to") + ", ready to send");
-            case "map":
-                return opened(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("geo:0,0?q=" + android.net.Uri.encode(a.optString("query")))), "the map at " + a.optString("query"));
-            case "navigate": {
-                String d = a.optString("destination");
-                String r = opened(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("google.navigation:q=" + android.net.Uri.encode(d))), "directions to " + d);
-                if (!r.contains("\"error\"")) return r;
-                return opened(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("geo:0,0?q=" + android.net.Uri.encode(d))), "the map at " + d);
-            }
-            case "share":
-                i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, a.optString("text"));
-                return opened(Intent.createChooser(i, "Share"), "the share sheet");
-            case "open_app": {
-                String want = a.optString("name").trim().toLowerCase(java.util.Locale.ROOT);
-                Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-                android.content.pm.PackageManager pm = getPackageManager();
-                for (android.content.pm.ResolveInfo r : pm.queryIntentActivities(main, 0)) {
-                    String label = String.valueOf(r.loadLabel(pm));
-                    if (!want.isEmpty() && label.toLowerCase(java.util.Locale.ROOT).contains(want)) {
-                        Intent l = pm.getLaunchIntentForPackage(r.activityInfo.packageName);
-                        if (l != null) return opened(l, label);
-                    }
-                }
-                return err("no app named " + a.optString("name") + " on this device");
-            }
-            case "play_search":
-                i = new Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).putExtra(android.app.SearchManager.QUERY, a.optString("query"));
-                return opened(i, "music for " + a.optString("query"));
-            case "clock_alarm":
-                i = new Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, a.optInt("hour")).putExtra(AlarmClock.EXTRA_MINUTES, a.optInt("minute"))
-                        .putExtra(AlarmClock.EXTRA_MESSAGE, a.optString("label", "Nina"));
-                return opened(i, String.format(java.util.Locale.ROOT, "the Clock app's alarm for %02d:%02d", a.optInt("hour"), a.optInt("minute")));
-            case "clock_timer":
-                i = new Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, (int) Math.round(a.optDouble("minutes", 0) * 60))
-                        .putExtra(AlarmClock.EXTRA_MESSAGE, a.optString("label", "Nina"));
-                return opened(i, "the Clock app's timer");
-            case "show_alarms":
-                return opened(new Intent(AlarmClock.ACTION_SHOW_ALARMS), "the alarms");
-            case "settings": {
-                String w = a.optString("which");
-                String act = "wifi".equals(w) ? android.provider.Settings.ACTION_WIFI_SETTINGS
-                        : "bluetooth".equals(w) ? android.provider.Settings.ACTION_BLUETOOTH_SETTINGS
-                        : "sound".equals(w) ? android.provider.Settings.ACTION_SOUND_SETTINGS
-                        : "display".equals(w) ? android.provider.Settings.ACTION_DISPLAY_SETTINGS
-                        : "apps".equals(w) ? android.provider.Settings.ACTION_APPLICATION_SETTINGS
-                        : "battery".equals(w) ? Intent.ACTION_POWER_USAGE_SUMMARY : android.provider.Settings.ACTION_SETTINGS;
-                return opened(new Intent(act), "the " + (w.isEmpty() ? "" : w + " ") + "settings");
-            }
-            default:
-                return err("no such intent: " + kind);
+    // buildIntent: one Android intent from the plugin's table (its data, upgradable from the marketplace), checked here
+    // against this app's action set (actions level 1): only actions that open something for the person to finish
+    // (view, dial, compose, share, search, play from search, the Clock's alarm and timer, settings screens), only the
+    // address schemes each may take, extras only strings and numbers. Never a call, never a send.
+    static final java.util.Map<String, String[]> SCHEMES = new java.util.HashMap<String, String[]>();
+    static {
+        SCHEMES.put(Intent.ACTION_VIEW, new String[]{"http", "https", "geo", "google.navigation"});
+        SCHEMES.put(Intent.ACTION_DIAL, new String[]{"tel"});
+        SCHEMES.put(Intent.ACTION_SENDTO, new String[]{"smsto", "sms", "mailto"});
+        for (String a : new String[]{Intent.ACTION_SEND, Intent.ACTION_WEB_SEARCH, android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH,
+                AlarmClock.ACTION_SET_ALARM, AlarmClock.ACTION_SET_TIMER, AlarmClock.ACTION_SHOW_ALARMS, Intent.ACTION_POWER_USAGE_SUMMARY})
+            SCHEMES.put(a, new String[0]); // no address
+    }
+
+    String buildIntent(JSONObject a) throws Exception {
+        String action = a.optString("action"), uri = a.optString("uri", ""), what = a.optString("said", action);
+        String[] schemes = SCHEMES.get(action);
+        if (schemes == null && action.matches("android\\.settings\\.[A-Z_]+")) schemes = new String[0]; // a settings screen
+        if (schemes == null) return err("not an action this app opens: " + action);
+        Intent i = new Intent(action);
+        if (!uri.isEmpty()) {
+            android.net.Uri u = android.net.Uri.parse(uri);
+            String sc = u.getScheme() == null ? "" : u.getScheme().toLowerCase(java.util.Locale.ROOT);
+            if (!java.util.Arrays.asList(schemes).contains(sc)) return err("not an address " + action + " takes: " + sc);
+            i.setData(u);
         }
+        if (a.has("type")) i.setType(a.getString("type"));
+        JSONObject ex = a.optJSONObject("extras");
+        if (ex != null) {
+            java.util.Iterator<String> ks = ex.keys();
+            while (ks.hasNext()) {
+                String k = ks.next(); Object v = ex.get(k);
+                if (k.length() > 100) return err("an extra's name too long");
+                if (v instanceof Integer || v instanceof Long) i.putExtra(k, ((Number) v).intValue());
+                else if (v instanceof String) i.putExtra(k, (String) v);
+                else return err("an extra that is not text or a number: " + k);
+            }
+        }
+        if (a.has("chooser")) i = Intent.createChooser(i, a.getString("chooser"));
+        return opened(i, what);
+    }
+
+    // openApp: the launcher's app whose label holds the name
+    String openApp(String name) {
+        String want = name.trim().toLowerCase(java.util.Locale.ROOT);
+        if (want.isEmpty()) return err("which app?");
+        Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        android.content.pm.PackageManager pm = getPackageManager();
+        for (android.content.pm.ResolveInfo r : pm.queryIntentActivities(main, 0)) {
+            String label = String.valueOf(r.loadLabel(pm));
+            if (label.toLowerCase(java.util.Locale.ROOT).contains(want)) {
+                Intent l = pm.getLaunchIntentForPackage(r.activityInfo.packageName);
+                if (l != null) return opened(l, label);
+            }
+        }
+        return err("no app named " + name + " on this device");
     }
 
     // opened: the intent started (no app handles it: said so); the result names what opened

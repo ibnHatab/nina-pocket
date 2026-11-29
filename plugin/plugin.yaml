@@ -1,0 +1,20 @@
+# nina-android: the app's own plugin (nina-live docs/design/plugins.md). Its code ships inside nina-pocket and never
+# changes without a new app: the media player (the music domain's backend) and a small, allow-listed set of device
+# actions (MainActivity intent.build: view, dial, compose, share, search, alarms, settings; never call or send). What
+# installs from the marketplace is this folder, its data: the table from her intents to those actions, the tool's
+# text. A fix or a new intent ships as a new version of this folder, without reinstalling the app (the user,
+# 2026-11-29). The app takes the installed copy, else the one it carries (assets plugins/nina-android).
+name: nina-android
+kind: endpoints
+version: 0.2.0
+line: "the phone or tablet itself: its media player plays her music, and it opens pages, the dialer, messages, maps and apps for her"
+builtin: nina-pocket
+needs: [android, android-actions/1]   # the app's action set this data was written for (intents.json "actions")
+data: intents.json                    # her intents as the app's actions (format nina-android-intents/1)
+binding:
+  music: the app's media player as the music domain's backend (nina-pocket nina/android.go androidMusic)
+  timers: none of its own (the persona's timers; the Clock app only when asked by name, through the tool)
+  code: nina-pocket nina/android.go (the table's reader), src/live/fsttm/app/MainActivity.java (radio.*, intent.build, app.open)
+tools: [android]
+setup: []
+cards: []

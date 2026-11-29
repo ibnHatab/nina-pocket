@@ -1,0 +1,48 @@
+{
+  "format": "nina-android-intents/1",
+  "actions": 1,
+  "tool": {
+    "name": "android",
+    "description": "Open something on this device for the person: a web page (open_url), a web search, the dialer with a number (dial: it does not call), a text message or an email ready to send (sms, email: the person sends it), a place on the map or directions (map, navigate), the share sheet with a text (share), an app by its name (open_app), music in another app (play_search), the Clock app's alarm or timer when the person asks for the Clock app (clock_alarm, clock_timer; her own timers are home_timers), the alarms list (show_alarms), or a settings screen (settings: wifi, bluetooth, sound, display, apps, battery). Only when the person asks for it."
+  },
+  "args": {
+    "url": "open_url: the page's address (http or https)",
+    "query": "web_search, map, play_search: what to look for",
+    "number": "dial, sms: the phone number",
+    "text": "sms, email, share: the message's text",
+    "to": "email: the address",
+    "subject": "email: the subject",
+    "destination": "navigate: where to",
+    "name": "open_app: the app's name as the person said it",
+    "hour": "clock_alarm: 0-23",
+    "minute": "clock_alarm: 0-59",
+    "minutes": "clock_timer: how long",
+    "label": "clock_alarm, clock_timer: what it is for",
+    "which": "settings: wifi, bluetooth, sound, display, apps or battery"
+  },
+  "numbers": ["hour", "minute", "minutes"],
+  "intents": {
+    "open_url": {"args": ["url"], "action": "android.intent.action.VIEW", "uri": "{url|web}", "said": "the page {url|web}"},
+    "web_search": {"args": ["query"], "action": "android.intent.action.WEB_SEARCH", "extras": {"query": "{query}"}, "said": "a web search for {query}",
+      "fallback": {"action": "android.intent.action.VIEW", "uri": "https://www.google.com/search?q={query|enc}"}},
+    "dial": {"args": ["number"], "action": "android.intent.action.DIAL", "uri": "tel:{number|enc}", "said": "the dialer with {number}"},
+    "sms": {"args": ["number", "text"], "action": "android.intent.action.SENDTO", "uri": "smsto:{number|enc}", "extras": {"sms_body": "{text}"}, "said": "a text message to {number}, ready to send"},
+    "email": {"args": ["to", "subject", "text"], "action": "android.intent.action.SENDTO", "uri": "mailto:{to|enc}?subject={subject|enc}&body={text|enc}", "said": "an email to {to}, ready to send"},
+    "map": {"args": ["query"], "action": "android.intent.action.VIEW", "uri": "geo:0,0?q={query|enc}", "said": "the map at {query}"},
+    "navigate": {"args": ["destination"], "action": "android.intent.action.VIEW", "uri": "google.navigation:q={destination|enc}", "said": "directions to {destination}",
+      "fallback": {"action": "android.intent.action.VIEW", "uri": "geo:0,0?q={destination|enc}"}},
+    "share": {"args": ["text"], "action": "android.intent.action.SEND", "type": "text/plain", "extras": {"android.intent.extra.TEXT": "{text}"}, "chooser": "Share", "said": "the share sheet"},
+    "open_app": {"args": ["name"], "app": "{name}", "said": "{name}"},
+    "play_search": {"args": ["query"], "action": "android.media.action.MEDIA_PLAY_FROM_SEARCH", "extras": {"query": "{query}"}, "said": "music for {query}"},
+    "clock_alarm": {"args": ["hour", "minute", "label"], "action": "android.intent.action.SET_ALARM",
+      "extras": {"android.intent.extra.alarm.HOUR": "{hour|int}", "android.intent.extra.alarm.MINUTES": "{minute|int}", "android.intent.extra.alarm.MESSAGE": "{label|or:Nina}"},
+      "said": "the Clock app's alarm for {hour|int}:{minute|02}"},
+    "clock_timer": {"args": ["minutes", "label"], "action": "android.intent.action.SET_TIMER",
+      "extras": {"android.intent.extra.alarm.LENGTH": "{minutes|seconds}", "android.intent.extra.alarm.MESSAGE": "{label|or:Nina}"}, "said": "the Clock app's timer"},
+    "show_alarms": {"args": [], "action": "android.intent.action.SHOW_ALARMS", "said": "the alarms"},
+    "settings": {"args": ["which"], "action": "{which|pick}", "said": "the {which} settings",
+      "pick": {"wifi": "android.settings.WIFI_SETTINGS", "bluetooth": "android.settings.BLUETOOTH_SETTINGS", "sound": "android.settings.SOUND_SETTINGS",
+        "display": "android.settings.DISPLAY_SETTINGS", "apps": "android.settings.APPLICATION_SETTINGS", "battery": "android.intent.action.POWER_USAGE_SUMMARY",
+        "": "android.settings.SETTINGS"}}
+  }
+}
