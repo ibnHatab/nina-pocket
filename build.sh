@@ -90,7 +90,7 @@ for p in nina-google-plugin nina-ha-plugin; do
 done
 # the app's own plugin, nina-android: its data part (plugin/: the intent table), the copy used until the marketplace's
 # is installed (nina/android.go reads the installed one first)
-mkdir -p "$out/assets/plugins/nina-android" && cp "$here/plugin/plugin.yaml" "$here/plugin/intents.json" "$out/assets/plugins/nina-android/"
+mkdir -p "$out/assets/plugins/nina-android" && cp -r "$here/plugin/plugin.yaml" "$here/plugin/intents.json" "$here/plugin/web" "$out/assets/plugins/nina-android/"
 
 echo "== resources and manifest (aapt2)"
 VERSION_CODE="${VERSION_CODE:-$(git -C "$here" rev-list --count HEAD 2>/dev/null || echo 1)}"
