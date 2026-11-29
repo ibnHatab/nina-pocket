@@ -8,9 +8,9 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
-      fsttm_ref: {description: fsttm-live ref, default: proof/android}
-      nina_ref: {description: nina-live ref, default: proof/android}
-      acasa_ref: {description: acasa ref, default: fix/old-webview}
+      fsttm_ref: {description: fsttm-live ref, default: main}
+      nina_ref: {description: nina-live ref, default: main}
+      acasa_ref: {description: acasa ref, default: main}
       metis_ref: {description: metis-lang ref, default: master}
       narratives_ref: {description: nina-narratives ref (her rules, catalog/domains), default: main}
 
@@ -22,9 +22,9 @@ jobs:
       matrix:
         variant: [arm32, arm64]
     env:
-      FSTTM_REF: ${{ inputs.fsttm_ref || 'proof/android' }}
-      NINA_REF: ${{ inputs.nina_ref || 'proof/android' }}
-      ACASA_REF: ${{ inputs.acasa_ref || 'fix/old-webview' }}
+      FSTTM_REF: ${{ inputs.fsttm_ref || 'main' }}
+      NINA_REF: ${{ inputs.nina_ref || 'main' }}
+      ACASA_REF: ${{ inputs.acasa_ref || 'main' }}
       METIS_REF: ${{ inputs.metis_ref || 'master' }}
     steps:
       - uses: actions/checkout@v5

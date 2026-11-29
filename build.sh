@@ -8,7 +8,7 @@
 # arm64: 64-bit ARM, Android 8+ (newer phones): minSdk 26, targetSdk 34.
 #
 # The checkouts beside this one (REPO_ROOT, default ..): fsttm-live (the bridge, pkg/mobile),
-# nina-live (Nina: mobile/, prompts/, catalog/), acasa (her face: ha-ui/www/nina),
+# nina-live (Nina: prompts/, catalog/), nina-google-plugin, acasa (her face: ha-ui/www/nina), Nina's package: nina/ here,
 # perotheia-packages/metis-lang (libmetis_rt; metisc when the catalog's image is not built).
 # Env: ANDROID_HOME (~/Android/Sdk), ANDROID_NDK_HOME (its newest ndk), KEYSTORE / KEYSTORE_PASS /
 # KEY_ALIAS (default the SDK's debug key), VERSION_CODE (default the commits on HEAD).
@@ -43,23 +43,20 @@ rt="$METIS_LANG_DIR/runtime"
 export CGO_CFLAGS="-I$rt/c" CGO_LDFLAGS="-L$cache -lmetis_rt -lc++_static -lc++abi -lm -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384"
 
 echo "== gomobile bind ($GOTARGET, API $API)"
-# gomobile reads go.mod's replaces, not a go.work: for the build only, nina-live's go.mod gets one for
-# the fsttm-live checkout and one for a stub of whisper.cpp's Go bindings (fsttm/go requires them at
-# v0.0.0 through its own local replace; nothing bound imports them); go.mod and go.sum restored on exit
+# Nina's package is this repo's nina/ (its own module: it requires nina-live, fsttm-live and nina-google-plugin, whose
+# checkouts sit beside this one; go.mod replaces them by ../../<repo>). gomobile reads go.mod's replaces, not a
+# go.work; a REPO_ROOT elsewhere gets its own for the build only (go.mod and go.sum restored on exit)
 export GOWORK=off GOTOOLCHAIN="${GOTOOLCHAIN_BIND:-go1.26.11}"
-cp "$NINA/go.mod" "$cache/go.mod.keep"; cp "$NINA/go.sum" "$cache/go.sum.keep"
-trap 'cp "$cache/go.mod.keep" "$NINA/go.mod"; cp "$cache/go.sum.keep" "$NINA/go.sum"' EXIT
-mkdir -p "$cache/whisper-stub" && printf 'module github.com/ggerganov/whisper.cpp/bindings/go\n\ngo 1.22\n' > "$cache/whisper-stub/go.mod"
-# her Google Services plugin is its own module (nina-google-plugin, requiring nina-live): linked by mobile/, so for the
-# build nina-live requires it from the checkout beside (nina-google-plugin's own nina-live is this one: the main module)
-GPLUG="$REPO_ROOT/nina-google-plugin"
-[ -f "$GPLUG/go.mod" ] || { echo "no nina-google-plugin beside nina-live ($GPLUG): git clone git@github.com:nina-ai-dev/nina-google-plugin.git" >&2; exit 1; }
-(cd "$NINA" && go mod edit -replace "github.com/nina-ai-dev/fsttm-live=$FSTTM" \
-   -replace "github.com/ggerganov/whisper.cpp/bindings/go=$cache/whisper-stub" \
-   -require "github.com/nina-ai-dev/nina-google-plugin@v0.0.0" -replace "github.com/nina-ai-dev/nina-google-plugin=$GPLUG" \
-   && go mod tidy > /dev/null 2>&1 || true)
-(cd "$NINA" && PATH="$HOME/go/bin:$PATH" "$gomobile" bind -target=$GOTARGET -androidapi $API -javapkg live.fsttm \
-  -o "$out/bridge.aar" github.com/nina-ai-dev/fsttm-live/pkg/mobile github.com/nina-ai-dev/nina-live/mobile)
+MOD="$here/nina"
+for r in fsttm-live nina-live nina-google-plugin; do
+  [ -f "$REPO_ROOT/$r/go.mod" ] || { echo "no $r beside nina-pocket ($REPO_ROOT/$r): git clone git@github.com:nina-ai-dev/$r.git" >&2; exit 1; }
+done
+cp "$MOD/go.mod" "$cache/go.mod.keep"; cp "$MOD/go.sum" "$cache/go.sum.keep"
+trap 'cp "$cache/go.mod.keep" "$MOD/go.mod"; cp "$cache/go.sum.keep" "$MOD/go.sum"' EXIT
+(cd "$MOD" && go mod edit -replace "github.com/nina-ai-dev/fsttm-live=$FSTTM" -replace "github.com/nina-ai-dev/nina-live=$NINA" \
+   -replace "github.com/nina-ai-dev/nina-google-plugin=$REPO_ROOT/nina-google-plugin" && go mod tidy > /dev/null 2>&1 || true)
+(cd "$MOD" && PATH="$HOME/go/bin:$PATH" "$gomobile" bind -target=$GOTARGET -androidapi $API -javapkg live.fsttm \
+  -o "$out/bridge.aar" github.com/nina-ai-dev/fsttm-live/pkg/mobile github.com/ibnHatab/nina-pocket/nina)
 (cd "$out" && unzip -q -o bridge.aar classes.jar "jni/$ABI/*" && cp jni/$ABI/*.so "apk/lib/$ABI/")
 
 echo "== her files (assets)"
@@ -76,9 +73,9 @@ fi
 for old in "$NINA"/catalog/domains/build/home.image.v-*; do [ "$old" = "$NINA/catalog/domains/build/home.image.$gold" ] || rm -rf "$old"; done
 cp -rL "$NINA/catalog" "$out/assets/catalog"                    # -L: catalog/domains may be a link (the narratives' devices)
 rm -rf "$out/assets/catalog/tests" "$out/assets/catalog/deploy"
-cp "$NINA/mobile/home.map.json" "$out/assets/catalog/world/home.map.json"   # an empty house: no rooms, no devices (app.NoDevice)
-cp "$NINA/mobile/android.yaml" "$out/assets/nina/dialogue.yaml"
-cp "$NINA/mobile/nina.yaml" "$out/assets/nina/nina.yaml"
+cp "$MOD/home.map.json" "$out/assets/catalog/world/home.map.json"   # an empty house: no rooms, no devices (app.NoDevice)
+cp "$MOD/android.yaml" "$out/assets/nina/dialogue.yaml"
+cp "$MOD/nina.yaml" "$out/assets/nina/nina.yaml"
 cp "$NINA/prompts/nina.md" "$NINA/prompts/voice.md" "$out/assets/nina/"
 cp -rL "$ACASA/ha-ui/www/nina" "$out/assets/nina-ui"
 rm -f "$out/assets/nina-ui"/_test-* "$out/assets/nina-ui/parallax-test.html"
