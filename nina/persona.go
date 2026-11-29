@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 
 	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
 	fmobile "github.com/nina-ai-dev/fsttm-live/pkg/mobile"
@@ -18,7 +20,8 @@ func init() {
 	// her keys, typed on the app's start page when missing (kept in its private files); the rest of her keys
 	// and her Google account: her guided setup (her settings page, the setup card)
 	fmobile.SetKeys(fmobile.Key{Name: "gemini", Label: "Gemini API key (Google AI Studio)", Path: ".config/fsttm/gemini.key"},
-		fmobile.Key{Name: "openrouter", Label: "OpenRouter API key (the tasks' last fallback)", Path: ".config/nina/openrouter.env", Optional: true})
+		fmobile.Key{Name: "openrouter", Label: "OpenRouter API key (the tasks' last fallback)", Path: ".config/nina/openrouter.env", Optional: true},
+		fmobile.Key{Name: "place", Label: "Her place for the weather: latitude, longitude (e.g. 48.85, 2.35)", Path: placeFile, Optional: true})
 	// her own screen: her face and the conversation (acasa's ha-ui www/nina, put in the app's files as
 	// nina-ui and served by her panel at /nina/), remote: her card alone, no Home Assistant beside it
 	fmobile.SetPanel("http://127.0.0.1:8770/nina/shell.html?remote&fps=20,8&lite&scale=0.7")
@@ -33,6 +36,9 @@ func start(ctx context.Context, files string) (*dialogue.Dialogue, error) {
 	raw, err := os.ReadFile(filepath.Join(files, "nina", "nina.yaml"))
 	if err != nil {
 		return nil, fmt.Errorf("her config: %w", err)
+	}
+	if w, ok := place(filepath.Join(files, placeFile)); ok { // her place, from the app's own files: never in a committed config
+		raw = append(raw, []byte("\nservices:\n  weather: "+w+"\n")...)
 	}
 	var c app.Config
 	if err := app.LoadConfig(raw, &c); err != nil {
@@ -50,4 +56,26 @@ func start(ctx context.Context, files string) (*dialogue.Dialogue, error) {
 		return nil, err
 	}
 	return a.D, nil
+}
+
+// placeFile is her place for the weather in the app's private files, typed on the start page as her keys are.
+const placeFile = ".config/nina/place"
+
+// place reads "lat, lon" (or "lat lon") from the file: the services.weather value, or false when it is missing or
+// not two numbers in range.
+func place(path string) (string, bool) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", false
+	}
+	f := strings.FieldsFunc(string(b), func(r rune) bool { return r == ',' || r == ' ' || r == '\n' || r == '\t' || r == ';' })
+	if len(f) != 2 {
+		return "", false
+	}
+	lat, err1 := strconv.ParseFloat(f[0], 64)
+	lon, err2 := strconv.ParseFloat(f[1], 64)
+	if err1 != nil || err2 != nil || lat < -90 || lat > 90 || lon < -180 || lon > 180 {
+		return "", false
+	}
+	return fmt.Sprintf("{lat: %.4f, lon: %.4f}", lat, lon), true
 }
