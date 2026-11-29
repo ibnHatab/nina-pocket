@@ -2,10 +2,11 @@ module github.com/ibnHatab/nina-pocket/nina
 
 go 1.26.0
 
-// the checkouts beside nina-pocket (build.sh's REPO_ROOT; the CI clones them there): Nina, the bridge, her Google plugin
+// the checkouts beside nina-pocket (build.sh's REPO_ROOT; the CI clones them there): Nina, the bridge, her Google and Home Assistant plugins
 replace (
 	github.com/nina-ai-dev/fsttm-live => ../../fsttm-live
 	github.com/nina-ai-dev/nina-google-plugin => ../../nina-google-plugin
+	github.com/nina-ai-dev/nina-ha-plugin => ../../nina-ha-plugin
 	github.com/nina-ai-dev/nina-live => ../../nina-live
 )
 
@@ -13,6 +14,7 @@ require (
 	github.com/metis-lang-dev/metis-agent/go v0.0.0-20261129124621-95bd00985c07
 	github.com/nina-ai-dev/fsttm-live v0.0.0
 	github.com/nina-ai-dev/nina-google-plugin v0.0.0
+	github.com/nina-ai-dev/nina-ha-plugin v0.0.0
 	github.com/nina-ai-dev/nina-live v0.0.0
 	github.com/sky-valley/pi v1.6.32
 )

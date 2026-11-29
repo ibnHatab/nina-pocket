@@ -11,6 +11,7 @@ import (
 	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
 	fmobile "github.com/nina-ai-dev/fsttm-live/pkg/mobile"
 	_ "github.com/nina-ai-dev/nina-google-plugin/binding" // her Google Services plugin (registers google-services): the setup's Google steps, her Google backends
+	_ "github.com/nina-ai-dev/nina-ha-plugin/binding"     // her Home Assistant plugin (registers home-assistant): the home, once installed with its address and token
 	"github.com/nina-ai-dev/nina-live/app"
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
@@ -44,11 +45,17 @@ func start(ctx context.Context, files string) (*dialogue.Dialogue, error) {
 	if err := app.LoadConfig(raw, &c); err != nil {
 		return nil, fmt.Errorf("her config: %w", err)
 	}
-	a, err := app.New(ctx, c, app.Backends{Device: app.NoDevice{}, // no home devices: an empty house (nina/home.map.json)
+	b := app.Backends{Device: app.NoDevice{}, // no home devices until the home-assistant plugin is installed: an empty house (nina/home.map.json)
 		Music:   androidMusic{},                   // the Android plugin: the app's media player is the music domain's backend
 		Tools:   []tasks.Tool{intentsTool(files)}, // and its intents tool (opens things on the device)
 		Restart: func() { fmobile.Act("app.restart", nil) },
-		Has:     []string{"android", "android-actions/1"}}) // for the plugins' needs: her app on a phone or tablet (its action set 1), no Home Assistant
+		Has:     []string{"android", "android-actions/1"}} // for the plugins' needs: her app on a phone or tablet (its action set 1)
+	// the home: the home-assistant plugin's when it is installed (its Settings: the address, e.g. http://192.168.1.140:8123,
+	// and a token), discovered from its registries; else the empty house. Her own player stays hers
+	if b, err = app.WithHome(ctx, c, b); err != nil {
+		return nil, fmt.Errorf("the home: %w", err)
+	}
+	a, err := app.New(ctx, c, b)
 	if err != nil {
 		return nil, err
 	}

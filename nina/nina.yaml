@@ -5,6 +5,7 @@
 log: ~/.local/share/nina/nina.db   # her memory: outside the folders an app update replaces (catalog, nina, nina-ui)
 home:
   root: ~/catalog
+  discover: true   # the home from the home-assistant plugin's registries, once installed (else the catalog's empty house)
   beat: 1s
   checkpoint_every: 60
   call_timeout: 6s
