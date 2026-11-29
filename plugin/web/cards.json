@@ -1,0 +1,6 @@
+{"plugin": "nina-android", "title": "Android",
+ "modules": ["android-card.js"],
+ "pages": [],
+ "home": [],
+ "settings": [["nina-android-card", {}]],
+ "tools": {}}
