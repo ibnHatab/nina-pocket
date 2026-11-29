@@ -112,8 +112,14 @@ public class MainActivity extends Activity implements Speaker, Device {
                 | WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
                 | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
         int vmin = AudioTrack.getMinBufferSize(VOICE_RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
-        voice = new AudioTrack(AudioManager.STREAM_MUSIC, VOICE_RATE, AudioFormat.CHANNEL_OUT_MONO,
-                AudioFormat.ENCODING_PCM_16BIT, Math.max(vmin, VOICE_RATE), AudioTrack.MODE_STREAM);
+        // her voice as a call's voice (2026-11-29, the Pixel: the mic heard her, garbled, as the person's words): the
+        // platform's echo canceller subtracts what plays on the call path; a short buffer, so her end is her end
+        voice = new AudioTrack(new android.media.AudioAttributes.Builder()
+                .setUsage(android.media.AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build(),
+                new AudioFormat.Builder().setSampleRate(VOICE_RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build(),
+                Math.max(vmin * 2, VOICE_RATE / 5), AudioTrack.MODE_STREAM, AudioManager.AUDIO_SESSION_ID_GENERATE);
         voice.play();
         Mobile.setDevice(this);
         web.loadData("<body style='background:#14100e;color:#e9ddd3;font:18px sans-serif;display:flex;align-items:center;justify-content:center;height:90vh'>Preparing Nina…</body>", "text/html", "utf-8");
@@ -221,6 +227,22 @@ public class MainActivity extends Activity implements Speaker, Device {
             // VOICE_COMMUNICATION: the platform's echo cancelling and noise suppression
             AudioRecord ar = new AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, RATE,
                     AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min, RATE));
+            callMode(true);
+            // the echo canceller and noise suppressor on this recording, where the device has them (the source asks for
+            // them; some devices only apply them when attached)
+            android.media.audiofx.AcousticEchoCanceler aec = null;
+            android.media.audiofx.NoiseSuppressor ns = null;
+            try {
+                if (android.media.audiofx.AcousticEchoCanceler.isAvailable()) {
+                    aec = android.media.audiofx.AcousticEchoCanceler.create(ar.getAudioSessionId());
+                    if (aec != null) aec.setEnabled(true);
+                }
+                if (android.media.audiofx.NoiseSuppressor.isAvailable()) {
+                    ns = android.media.audiofx.NoiseSuppressor.create(ar.getAudioSessionId());
+                    if (ns != null) ns.setEnabled(true);
+                }
+            } catch (Exception e) { Log.w(TAG, "echo canceller", e); }
+            Log.i(TAG, "mic: echo canceller " + (aec != null && aec.getEnabled() ? "on" : "none") + ", noise suppressor " + (ns != null && ns.getEnabled() ? "on" : "none"));
             byte[] buf = new byte[RATE / 50 * 2]; // 20 ms
             ar.startRecording();
             while (listening) {
@@ -228,9 +250,21 @@ public class MainActivity extends Activity implements Speaker, Device {
                 if (n > 0) Mobile.mic(n == buf.length ? buf : java.util.Arrays.copyOf(buf, n));
             }
             ar.stop();
+            if (aec != null) aec.release();
+            if (ns != null) ns.release();
             ar.release();
+            callMode(false);
         }}, "mic");
         mic.start();
+    }
+
+    /** callMode: while the mic is on, the device in a call's mode with its speaker, so its echo canceller works on her voice. */
+    void callMode(boolean on) {
+        try {
+            AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+            am.setMode(on ? AudioManager.MODE_IN_COMMUNICATION : AudioManager.MODE_NORMAL);
+            am.setSpeakerphoneOn(on);
+        } catch (Exception e) { Log.w(TAG, "call mode", e); }
     }
 
     /** Speaker: Go's PCM (s16le mono, 16 kHz) to an AudioTrack. */
