@@ -131,6 +131,9 @@ public class MainActivity extends Activity implements Speaker, Device {
 
     void startGo() {
         final String start;
+        // the wake word's ONNX runtime (arm64 builds only): loaded before her start, so her Go side finds it in the
+        // process as at home (fsttm-live oww); not there, her settings do not offer the wake word
+        try { System.loadLibrary("onnxruntime"); Log.i(TAG, "onnxruntime loaded"); } catch (Throwable none) { /* a 32-bit build */ }
         try {
             start = Mobile.start(getFilesDir().getPath(), java.util.TimeZone.getDefault().getID(), this);
         } catch (Exception e) {
@@ -160,7 +163,7 @@ public class MainActivity extends Activity implements Speaker, Device {
             long stamp = getPackageManager().getPackageInfo(getPackageName(), 0).lastUpdateTime;
             SharedPreferences sp = getSharedPreferences("assets", MODE_PRIVATE);
             if (sp.getLong("stamp", 0) == stamp) return;
-            for (String top : new String[]{"catalog", "nina", "nina-ui", "plugins"}) {
+            for (String top : new String[]{"catalog", "nina", "nina-ui", "plugins", "models"}) { // models: the wake word's (arm64)
                 // copied beside it, then swapped in: the folder is never missing while Nina may read it
                 java.io.File dst = new java.io.File(getFilesDir(), top), tmp = new java.io.File(getFilesDir(), top + ".new"),
                         old = new java.io.File(getFilesDir(), top + ".old");

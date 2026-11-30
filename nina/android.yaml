@@ -22,7 +22,16 @@ dialog:
   start_asleep: false # no wake word: in front, she listens
   note_gap: 2s
   wake:
-    mode: cloud
+    mode: cloud # her name is the transcriber's, she listens while in front
+    # the wake word, the person's choice in her settings (prefs.wake_word) where this device has it (the arm64 build:
+    # its models and the ONNX runtime): on, she sleeps and only what "Nina" woke goes to the cloud; at her next start
+    pref: local
+    asleep_after: 90s
+    engine: oww
+    model: ~/models/oww
+    word: ~/models/oww/nina.onnx
+    label: NINA
+    threshold: 0.3 # Pascal's (2026-11-26)
 prefs:
   mic: true
   voice: true
