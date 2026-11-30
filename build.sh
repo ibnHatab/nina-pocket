@@ -77,6 +77,18 @@ if [ "$variant" = arm64 ]; then
   (cd "$out" && unzip -q -o -j "$ORT_AAR" "jni/$ABI/libonnxruntime.so" -d "apk/lib/$ABI/")
   mkdir -p "$out/assets/models/oww" && cp "$REPO_ROOT/fsttm-live/models/oww/"*.onnx "$out/assets/models/oww/"
   mkdir -p "$out/assets/licenses" && cp "$here/third_party/onnxruntime-LICENSE.txt" "$out/assets/licenses/"   # MIT: its notice ships with it
+  # the noise filter (prefs.noise_filter; the user, 2026-11-30): Silero VAD v4 in the same runtime (fsttm-live
+  # internal/vad), sherpa-onnx's release, sha256 pinned; MIT, its notice beside the runtime's
+  SV_SHA=9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6
+  SV="$HOME/.cache/nina-pocket/silero_vad.onnx"
+  if [ ! -s "$SV" ]; then
+    curl -fsSL -o "$SV.part" "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx"
+    echo "$SV_SHA  $SV.part" | sha256sum -c --quiet - || { rm -f "$SV.part"; echo "silero_vad.onnx: not the pinned sha256" >&2; exit 1; }
+    mv "$SV.part" "$SV"
+  fi
+  echo "$SV_SHA  $SV" | sha256sum -c --quiet - || { echo "silero_vad.onnx: the cached file is not the pinned sha256 (delete $SV)" >&2; exit 1; }
+  mkdir -p "$out/assets/models/vad" && cp "$SV" "$out/assets/models/vad/"
+  cp "$here/third_party/silero-vad-LICENSE.txt" "$out/assets/licenses/"
 fi
 
 echo "== her files (assets)"

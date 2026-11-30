@@ -66,3 +66,7 @@ re-blurs what lies under the bubbles.
 
 The arm64 build ships Microsoft's ONNX Runtime (`libonnxruntime.so` from `onnxruntime-android` 1.32.0, MIT) for the
 wake word; its notice is `third_party/onnxruntime-LICENSE.txt`, packed into the APK as `assets/licenses/`.
+It also runs the noise filter there (her settings: "Noise filter", on by default): Silero VAD v4
+(`silero_vad.onnx` from sherpa-onnx's release, sha256 pinned in build.sh, MIT, `third_party/silero-vad-LICENSE.txt`)
+confirms an utterance is a voice before it starts. The 32-bit build has no ONNX runtime: neither the wake word nor
+the noise filter is offered there.

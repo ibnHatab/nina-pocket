@@ -16,6 +16,14 @@ audio:
   hang: 700ms
   min_level: -60
   max_utterance: 25s
+  confirm: # the noise filter: a neural detector holds each utterance until it hears a voice (taps, clicks, a keyboard
+    # never take the floor); the person's choice in her settings (prefs.noise_filter), switched at once, offered where
+    # it loads (the arm64 build: Silero VAD in the ONNX runtime; the 32-bit tablet has neither: never shown there)
+    model: ~/models/vad/silero_vad.onnx
+    kind: silero
+    threshold: 0.5
+    min_speech: 0.1
+    pref: true
 dialog:
   follow_up: 0s # in front, all she hears while awake is for her
   awake_for: 12h # no wake word: she stays awake while in front (the app's mic is off otherwise)
@@ -37,6 +45,7 @@ prefs:
   voice: true
   voice_name: Zephyr
   narration: important
+  noise_filter: true # where it loads (above)
   bubble: 1
 plugins:
   web: # her panel in the app's WebView
