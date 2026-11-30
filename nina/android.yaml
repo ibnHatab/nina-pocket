@@ -40,6 +40,9 @@ dialog:
     word: ~/models/oww/nina.onnx
     label: NINA
     threshold: 0.3 # Pascal's (2026-11-26)
+# her settings in a file the app's updates leave alone (.config, beside her keys): the prefs block below is their
+# default on a new install (the user, 2026-11-30: the settings reset on every update)
+prefs_file: ~/.config/nina/dialogue-prefs.yaml
 prefs:
   mic: true
   voice: true
