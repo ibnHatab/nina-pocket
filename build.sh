@@ -64,14 +64,17 @@ trap 'cp "$cache/go.mod.keep" "$MOD/go.mod"; cp "$cache/go.sum.keep" "$MOD/go.su
 # and Microsoft's ONNX runtime for Android (the AAR from Maven Central, checked against its sha1; cached)
 rm -rf "$out/assets/models"
 if [ "$variant" = arm64 ]; then
-  ORT_V=1.32.0; ORT_AAR="$HOME/.cache/nina-pocket/onnxruntime-android-$ORT_V.aar"
+  ORT_V=1.32.0; ORT_SHA1=e66a7eab2d1ce3118eb0cfb75ef190c2f4a83024   # pinned (nina-lead's review): a replaced artifact fails
+  ORT_AAR="$HOME/.cache/nina-pocket/onnxruntime-android-$ORT_V.aar"
   ORT_URL="https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/$ORT_V/onnxruntime-android-$ORT_V.aar"
   if [ ! -s "$ORT_AAR" ]; then
     mkdir -p "$(dirname "$ORT_AAR")"
-    curl -fsS -o "$ORT_AAR.part" "$ORT_URL" && echo "$(curl -fsS "$ORT_URL.sha1")  $ORT_AAR.part" | sha1sum -c --quiet - && mv "$ORT_AAR.part" "$ORT_AAR"
+    curl -fsS -o "$ORT_AAR.part" "$ORT_URL" && mv "$ORT_AAR.part" "$ORT_AAR"
   fi
+  echo "$ORT_SHA1  $ORT_AAR" | sha1sum -c --quiet - || { echo "onnxruntime-android $ORT_V: not the pinned sha1" >&2; exit 1; }
   (cd "$out" && unzip -q -o -j "$ORT_AAR" "jni/$ABI/libonnxruntime.so" -d "apk/lib/$ABI/")
   mkdir -p "$out/assets/models/oww" && cp "$REPO_ROOT/fsttm-live/models/oww/"*.onnx "$out/assets/models/oww/"
+  mkdir -p "$out/assets/licenses" && cp "$here/third_party/onnxruntime-LICENSE.txt" "$out/assets/licenses/"   # MIT: its notice ships with it
 fi
 
 echo "== her files (assets)"

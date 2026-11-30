@@ -61,3 +61,8 @@ At rest, the app's CPU and the WebView's frame time, by setting:
 During a reply at Nina's setting: 41–55 % CPU, 7 % janky frames, 50th 12 ms (the plain panel before the
 batching: 27 % janky). The blur (`backdrop-filter`) was half of every frame: each new frame of her face
 re-blurs what lies under the bubbles.
+
+## Third-party code
+
+The arm64 build ships Microsoft's ONNX Runtime (`libonnxruntime.so` from `onnxruntime-android` 1.32.0, MIT) for the
+wake word; its notice is `third_party/onnxruntime-LICENSE.txt`, packed into the APK as `assets/licenses/`.
