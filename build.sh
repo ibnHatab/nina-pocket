@@ -69,9 +69,11 @@ if [ "$variant" = arm64 ]; then
   ORT_URL="https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/$ORT_V/onnxruntime-android-$ORT_V.aar"
   if [ ! -s "$ORT_AAR" ]; then
     mkdir -p "$(dirname "$ORT_AAR")"
-    curl -fsS -o "$ORT_AAR.part" "$ORT_URL" && mv "$ORT_AAR.part" "$ORT_AAR"
+    curl -fsS -o "$ORT_AAR.part" "$ORT_URL"
+    echo "$ORT_SHA1  $ORT_AAR.part" | sha1sum -c --quiet - || { rm -f "$ORT_AAR.part"; echo "onnxruntime-android $ORT_V: not the pinned sha1" >&2; exit 1; }
+    mv "$ORT_AAR.part" "$ORT_AAR"   # checked first: a bad download is never cached
   fi
-  echo "$ORT_SHA1  $ORT_AAR" | sha1sum -c --quiet - || { echo "onnxruntime-android $ORT_V: not the pinned sha1" >&2; exit 1; }
+  echo "$ORT_SHA1  $ORT_AAR" | sha1sum -c --quiet - || { echo "onnxruntime-android $ORT_V: the cached AAR is not the pinned sha1 (delete $ORT_AAR)" >&2; exit 1; }
   (cd "$out" && unzip -q -o -j "$ORT_AAR" "jni/$ABI/libonnxruntime.so" -d "apk/lib/$ABI/")
   mkdir -p "$out/assets/models/oww" && cp "$REPO_ROOT/fsttm-live/models/oww/"*.onnx "$out/assets/models/oww/"
   mkdir -p "$out/assets/licenses" && cp "$here/third_party/onnxruntime-LICENSE.txt" "$out/assets/licenses/"   # MIT: its notice ships with it
