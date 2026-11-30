@@ -38,11 +38,9 @@ youtube:
   playlists:
     Claudia: PLSh0S6uPqqgA
 radar: false
-whatsapp:          # the person's number, linked from her setup (the QR on her screen); read only here: Pascal's Nina
-  enabled: true    # answers in the self-chat, and two answering would say everything twice (answer: self to make it this one)
-  answer: none
-  keep: [self]
-  store: ~/.local/share/nina/whatsapp.db   # outside the folders an app update replaces
+# no WhatsApp here: one Nina has the communication plugin (the home's), and two on one number would both answer (the
+# user, 2026-11-30: "only one Nina with com plugin, but all instances of Nina can communicate": the Ninas' own network
+# is the next plugin)
 # her place for the weather (Met.no) is not here: it is the person's, typed on the app's start page beside her keys
 # and kept in its private files (~/.config/nina/place: "lat, lon"); persona.go adds services.weather from it
 plugins:           # her plugins' cards on her screens (nina-live docs/design/plugin-cards.md): the app ships them in plugins/

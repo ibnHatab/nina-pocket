@@ -48,15 +48,14 @@ echo "== gomobile bind ($GOTARGET, API $API)"
 # go.work; a REPO_ROOT elsewhere gets its own for the build only (go.mod and go.sum restored on exit)
 export GOWORK=off GOTOOLCHAIN="${GOTOOLCHAIN_BIND:-go1.26.11}"
 MOD="$here/nina"
-for r in fsttm-live nina-live nina-google-plugin nina-ha-plugin nina-communication-plugin; do
+for r in fsttm-live nina-live nina-google-plugin nina-ha-plugin; do
   [ -f "$REPO_ROOT/$r/go.mod" ] || { echo "no $r beside nina-pocket ($REPO_ROOT/$r): git clone git@github.com:nina-ai-dev/$r.git" >&2; exit 1; }
 done
 cp "$MOD/go.mod" "$cache/go.mod.keep"; cp "$MOD/go.sum" "$cache/go.sum.keep"
 trap 'cp "$cache/go.mod.keep" "$MOD/go.mod"; cp "$cache/go.sum.keep" "$MOD/go.sum"' EXIT
 (cd "$MOD" && go mod edit -replace "github.com/nina-ai-dev/fsttm-live=$FSTTM" -replace "github.com/nina-ai-dev/nina-live=$NINA" \
    -replace "github.com/nina-ai-dev/nina-google-plugin=$REPO_ROOT/nina-google-plugin" \
-   -replace "github.com/nina-ai-dev/nina-ha-plugin=$REPO_ROOT/nina-ha-plugin" \
-   -replace "github.com/nina-ai-dev/nina-communication-plugin=$REPO_ROOT/nina-communication-plugin" && go mod tidy > /dev/null 2>&1 || true)
+   -replace "github.com/nina-ai-dev/nina-ha-plugin=$REPO_ROOT/nina-ha-plugin" && go mod tidy > /dev/null 2>&1 || true)
 (cd "$MOD" && PATH="$HOME/go/bin:$PATH" "$gomobile" bind -target=$GOTARGET -androidapi $API -javapkg live.fsttm \
   -o "$out/bridge.aar" github.com/nina-ai-dev/fsttm-live/pkg/mobile github.com/ibnHatab/nina-pocket/nina)
 (cd "$out" && unzip -q -o bridge.aar classes.jar "jni/$ABI/*" && cp jni/$ABI/*.so "apk/lib/$ABI/")
