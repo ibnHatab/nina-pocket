@@ -62,6 +62,11 @@ func start(ctx context.Context, files string) (*dialogue.Dialogue, error) {
 	if err := a.Start(ctx); err != nil {
 		return nil, err
 	}
+	fmobile.OnStopped(func(kind, what, why string) { // the app's radio stopped without her: her music rules are told
+		if kind == "radio" {
+			a.RadioStopped(what, why == "person")
+		}
+	})
 	return a.D, nil
 }
 

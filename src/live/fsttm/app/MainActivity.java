@@ -70,7 +70,7 @@ public class MainActivity extends Activity implements Speaker, Device {
                     micOn = on;
                     if (on) startMic(); else { listening = false; Mobile.listen(false); }
                 } else if ("radio".equals(name)) {
-                    if (!on) stopRadio("her card");
+                    if (!on) { String u = radioUrl; stopRadio("her card"); radioGone(u, "person"); }
                     return; // not a saved switch
                 } else if ("voice".equals(name)) {
                     voiceOn = on;
@@ -296,6 +296,7 @@ public class MainActivity extends Activity implements Speaker, Device {
     // ---- Device: the actions the persona may ask for (a fixed list: no other intent) ----
 
     MediaPlayer radio;
+    String radioUrl; // what radio plays or loads, null when none
     int radioGen; // each play or stop: a stream that becomes ready after a newer one is dropped
     float radioVolume = 0.6f;
     long duckedUntil;
@@ -440,6 +441,7 @@ public class MainActivity extends Activity implements Speaker, Device {
         stopRadio("a new station");
         final int gen = ++radioGen;
         radio = new MediaPlayer();
+        radioUrl = url;
         try {
             radio.setAudioAttributes(new android.media.AudioAttributes.Builder() // music (not the deprecated stream type)
                     .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
@@ -450,11 +452,18 @@ public class MainActivity extends Activity implements Speaker, Device {
                     if (gen != radioGen || mp != radio) { try { mp.release(); } catch (Exception ignored) {} return; } // stopped while buffering
                     mp.setVolume(radioVolume, radioVolume); mp.start(); radioStarted = true; Log.i(TAG, "radio playing"); }});
             radio.setOnErrorListener(new MediaPlayer.OnErrorListener() {
-                public boolean onError(MediaPlayer mp, int what, int extra) { Log.w(TAG, "radio error " + what + "/" + extra); stopRadio("player error " + what + "/" + extra); return true; }});
+                public boolean onError(MediaPlayer mp, int what, int extra) { Log.w(TAG, "radio error " + what + "/" + extra);
+                    if (gen != radioGen || mp != radio) return true; // an older station's: released already
+                    stopRadio("player error " + what + "/" + extra); radioGone(url, "failed"); return true; }});
+            radio.setOnCompletionListener(new MediaPlayer.OnCompletionListener() { // a live stream has no end: the server closed it
+                public void onCompletion(MediaPlayer mp) {
+                    if (gen != radioGen || mp != radio) return;
+                    stopRadio("the stream ended"); radioGone(url, "failed"); }});
             radio.prepareAsync();
         } catch (Exception e) {
             Log.w(TAG, "radio", e);
             stopRadio("could not open " + e);
+            radioGone(url, "failed");
         }
     }
 
@@ -468,7 +477,13 @@ public class MainActivity extends Activity implements Speaker, Device {
             try { radio.release(); } catch (Exception ignored) {}
             radio = null;
         }
+        radioUrl = null;
         radioStarted = false;
+    }
+
+    /** The radio stopped and she did not ask (its stop button, a failure): without this she believes it still plays. */
+    void radioGone(String url, String why) {
+        if (url != null) Mobile.stopped("radio", url, why);
     }
 
     /** Her voice over the radio: the radio down while she speaks, up 800 ms after her last word. */
@@ -506,7 +521,9 @@ public class MainActivity extends Activity implements Speaker, Device {
         // running and opens her screen (each new one had started her again, the old WebViews kept)
         listening = false;
         Mobile.listen(false);
+        String u = radioUrl;
         stopRadio("the Activity ended");
+        radioGone(u, "failed"); // she runs on without it
         AudioTrack v = voice; voice = null; if (v != null) v.release();
         if (web != null) { ((android.view.ViewGroup) web.getParent()).removeView(web); web.destroy(); web = null; }
         super.onDestroy();
