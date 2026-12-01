@@ -1,0 +1,11 @@
+nina-pocket: Nina as an Android app
+Copyright 2026 ibnHatab
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This covers the code in this repository. Not covered, each under its own terms:
+- nina-live, which the app is built from: the Anti-Capitalist Software License
+  (https://github.com/nina-ai-dev/nina-live). An APK contains it, so that licence applies to an APK too.
+- ONNX Runtime and Silero VAD (both MIT), in the arm64 APK: see third_party/.
+- Nina's face, in the app's icons and its pages: Claudia by anabology (https://claudia.gallery), AI-generated, under
+  that character's own terms.
