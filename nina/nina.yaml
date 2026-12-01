@@ -46,3 +46,13 @@ radar: false
 plugins:           # her plugins' cards on her screens (nina-live docs/design/plugin-cards.md): the app ships them in plugins/
   - {name: google-services, path: ~/plugins/nina-google-plugin}
   - {name: nina-android, path: ~/plugins/nina-android}   # the app's own plugin: its card on her settings page (an update installs over its data)
+# her narration (nina-live narration/, 2026-12-01): a phone has no model of the size good narration needs, so it
+# narrates through OpenRouter when its key is typed on the start page: a chain then leaves the phone (the verbs,
+# domains and rules' lines, never the person's words), and each sentence says so; without the key the narration
+# card says it is not on this device. The switch is in her settings.
+narration:
+  enabled: true
+  provider: auto            # its own model when it is there (never, on a phone today), else OpenRouter (the user, 2026-12-01)
+  model: gpt-oss:20b
+  remote_model: openai/gpt-oss-20b
+  key: ~/.config/nina/openrouter.env
