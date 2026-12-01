@@ -13,8 +13,8 @@ through the Clock app). No wake word: she listens while she is in front.
 The app knows no persona: fsttm-live's `pkg/mobile` is the bridge (the mic in, her voice out, the device's
 actions, the start page with her keys), this repo's `nina/` (its own Go module, requiring nina-live, fsttm-live and nina-google-plugin) registers Nina into it. Her files (the
 catalog with its built image, her character, her config, her face from acasa) are inside the APK and copied
-into the app's private files on the first start and after an update. Her keys (Gemini; OpenRouter
-optional) are typed on the start page and stay on the device.
+into the app's private files on the first start and after an update. Her Gemini key and, optionally, her
+place for the weather are typed on the start page and stay on the device.
 
 ## Build
 

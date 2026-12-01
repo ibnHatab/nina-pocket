@@ -11,7 +11,8 @@
 # nina-live (Nina: prompts/, catalog/), nina-google-plugin, acasa (her face: ha-ui/www/nina), Nina's package: nina/ here,
 # perotheia-packages/metis-lang (libmetis_rt; metisc when the catalog's image is not built).
 # Env: ANDROID_HOME (~/Android/Sdk), ANDROID_NDK_HOME (its newest ndk), KEYSTORE / KEYSTORE_PASS /
-# KEY_ALIAS (default the SDK's debug key), VERSION_CODE (default the commits on HEAD).
+# KEY_ALIAS (default the SDK's debug key), VERSION_CODE (default the commits on HEAD), DEBUGGABLE=1 (a developer's
+# own build: run-as, the WebView's inspector; never a release).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 variant=${1:-arm32}; [ "${1:-}" ] && shift
@@ -124,7 +125,7 @@ mkdir -p "$out/assets/plugins/nina-android" && cp -r "$here/plugin/plugin.yaml" 
 echo "== resources and manifest (aapt2)"
 VERSION_CODE="${VERSION_CODE:-$(git -C "$here" rev-list --count HEAD 2>/dev/null || echo 1)}"
 "$BT/aapt2" compile --dir "$here/res" -o "$out/res.zip"
-"$BT/aapt2" link --manifest "$here/AndroidManifest.xml" -I "$JAR" -R "$out/res.zip" -A "$out/assets" --auto-add-overlay \
+"$BT/aapt2" link ${DEBUGGABLE:+--debug-mode} --manifest "$here/AndroidManifest.xml" -I "$JAR" -R "$out/res.zip" -A "$out/assets" --auto-add-overlay \
   --min-sdk-version $MIN --target-sdk-version $TARGET --version-code "$VERSION_CODE" \
   --version-name "0.1.$VERSION_CODE-$variant" -o "$out/base.apk"
 

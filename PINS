@@ -1,0 +1,9 @@
+# what a release (a tag v*) is built from: exactly the commits that were tested, one "folder commit" a line
+fsttm-live 78bc6d8285d495ef41c5b64cbd8b5e1abafb9b9f
+nina-live 709bb77753514a7aee0e09fed83a9fa2fa876495
+acasa ee07fad70e1753f088b0565200609ec59afbfdcf
+perotheia-packages/metis-lang e6b115099fc25d498d597e88fa3a482aa9136a48
+nina-narratives 11c5536201e6e91bd7b37b3b0dbeb5fcab7b782b
+nina-ha-plugin e39010973d052ff17b7fef80a30a6af5a718c7c7
+nina-google-plugin f285f80bd8b0353b20469111ff292d42dd860043
+nina-communication-plugin 47c1ec03eb63a362215fd73445dba2b478773ad3

@@ -21,7 +21,6 @@ func init() {
 	// her keys, typed on the app's start page when missing (kept in its private files); the rest of her keys
 	// and her Google account: her guided setup (her settings page, the setup card)
 	fmobile.SetKeys(fmobile.Key{Name: "gemini", Label: "Gemini API key (Google AI Studio)", Path: ".config/fsttm/gemini.key"},
-		fmobile.Key{Name: "openrouter", Label: "OpenRouter API key (the tasks' last fallback, and her narration)", Path: ".config/nina/openrouter.env", Optional: true},
 		fmobile.Key{Name: "place", Label: "Her place for the weather: latitude, longitude (e.g. 48.85, 2.35)", Path: placeFile, Optional: true})
 	// her own screen: her face and the conversation (acasa's ha-ui www/nina, put in the app's files as
 	// nina-ui and served by her panel at /nina/), remote: her card alone, no Home Assistant beside it

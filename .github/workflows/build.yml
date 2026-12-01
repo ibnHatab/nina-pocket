@@ -31,12 +31,22 @@ jobs:
         with: {path: nina-pocket, fetch-depth: 0}
       - name: the code beside it
         run: |
-          git clone -q --depth 1 -b "$FSTTM_REF" https://github.com/nina-ai-dev/fsttm-live.git fsttm-live
-          git clone -q --depth 1 -b "$NINA_REF" https://github.com/nina-ai-dev/nina-live.git nina-live
-          git clone -q --depth 1 -b "$ACASA_REF" https://github.com/nina-ai-dev/nina-ha-integration.git acasa
-          git clone -q --depth 1 -b "$METIS_REF" https://github.com/metis-lang-dev/metis-lang.git perotheia-packages/metis-lang
-          git clone -q --depth 1 -b "${{ inputs.narratives_ref || 'main' }}" https://github.com/nina-ai-dev/nina-narratives.git nina-narratives   # nina-live's catalog/domains links here
-          for p in nina-ha-plugin nina-google-plugin nina-communication-plugin; do git clone -q --depth 1 https://github.com/nina-ai-dev/$p.git $p; done   # nina-narratives devices/<pkg> link into them
+          # a release is built from exactly the commits that were tested (PINS, one "folder commit" a line); any
+          # other build from the mains, or the refs given
+          get() { # URL FOLDER REF
+            local ref=$3
+            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+              ref=$(awk -v d="$2" '$1 == d {print $2}' nina-pocket/PINS)
+              [[ "$ref" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::PINS has no commit for $2"; exit 1; }
+            fi
+            git init -q "$2" && git -C "$2" fetch -q --depth 1 "https://github.com/$1.git" "$ref" && git -C "$2" checkout -q FETCH_HEAD
+          }
+          get nina-ai-dev/fsttm-live fsttm-live "$FSTTM_REF"
+          get nina-ai-dev/nina-live nina-live "$NINA_REF"
+          get nina-ai-dev/nina-ha-integration acasa "$ACASA_REF"
+          get metis-lang-dev/metis-lang perotheia-packages/metis-lang "$METIS_REF"
+          get nina-ai-dev/nina-narratives nina-narratives "${{ inputs.narratives_ref || 'main' }}"   # nina-live's catalog/domains
+          for p in nina-ha-plugin nina-google-plugin nina-communication-plugin; do get "nina-ai-dev/$p" "$p" main; done   # nina-narratives' plugin domains
           for d in fsttm-live nina-live acasa perotheia-packages/metis-lang nina-narratives nina-ha-plugin nina-google-plugin nina-communication-plugin; do echo "$d $(git -C $d log --oneline -1)"; done
       - uses: actions/setup-go@v6
         with: {go-version: '1.26', cache: false}

@@ -2,7 +2,7 @@
 <!-- Nina Pocket: Nina (nina-live) in fsttm-live's voice app. A WebView on her own screen, the mic fed to
      Go while she is in front (no wake word), her voice streamed back, the device's own actions (radio,
      alarms, timers). minSdk and targetSdk come from build.sh's variant (arm32: 25/25, arm64: 26/34).
-     debuggable: her files can be put with run-as during development. -->
+     Not debuggable: build.sh adds that for a developer's own build (DEBUGGABLE=1), for run-as. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="live.nina.pocket">
   <uses-permission android:name="android.permission.RECORD_AUDIO"/>
@@ -15,7 +15,7 @@
     <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent></queries>
   <application android:label="Nina" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher"
       android:allowBackup="false" android:usesCleartextTraffic="true"
-      android:extractNativeLibs="true" android:debuggable="true">
+      android:extractNativeLibs="true">
     <activity android:name="live.fsttm.app.MainActivity" android:exported="true" android:launchMode="singleTask"
         android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection"
         android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
