@@ -101,5 +101,5 @@ jobs:
           ls -la apks
           gh release create "${GITHUB_REF_NAME}" apks/nina-pocket-arm32.apk apks/nina-pocket-arm64.apk \
             --repo "$GITHUB_REPOSITORY" --title "Nina Pocket ${GITHUB_REF_NAME}" --generate-notes \
-            --notes "arm32: Android 7.1+ (32-bit ARM, e.g. the Fire 7). arm64: Android 8+ (64-bit ARM phones). Her Gemini key is asked on the first start."
+            --notes "arm32: Android 7.1+ (32-bit ARM, e.g. the Fire 7). arm64: Android 8+ (64-bit ARM phones). Her Gemini key is asked on the first start. Both are signed with the release key. If Android refuses to update the app you have, yours was signed with another key (a developer build): uninstalling it DELETES her memory and your keys on that device. The app no longer uses OpenRouter. A key saved by an earlier version may still be on the device: it is neither read nor sent, and you can revoke it at OpenRouter."
 
