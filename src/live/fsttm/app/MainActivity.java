@@ -60,6 +60,12 @@ public class MainActivity extends Activity implements Speaker, Device {
                 catch (Exception e) { Log.w("fsttm", "open: " + e); }
             }});
         }
+        // rotate: her screen turned by her card's button (the user, 2026-12-03: a tablet whose sensor would not turn
+        // it): "landscape" or "portrait" locks the display that way; "auto" follows the device again. The device's own
+        // turning overrides the lock: once its sensor settles in the other orientation, the device decides again.
+        @JavascriptInterface public void rotate(final String to) {
+            runOnUiThread(new Runnable() { public void run() { turn(to); }});
+        }
         @JavascriptInterface public boolean get(String name) {
             if ("radio".equals(name)) return radio != null; // playing or buffering: her card shows a stop button
             return "mic".equals(name) ? micOn : "voice".equals(name) && voiceOn;
@@ -79,6 +85,31 @@ public class MainActivity extends Activity implements Speaker, Device {
                 prefs.edit().putBoolean(name, on).commit(); // at once: a kill right after a tap lost an apply()
             }});
         }
+    }
+
+    android.view.OrientationEventListener tilt; // the device's own turning, while her button holds the display
+    int tiltWas = -1, tiltSeen = -1, tiltCount;
+
+    /** turn: the display locked landscape or portrait (her button), or the device's again ("auto"). */
+    void turn(String to) {
+        int o = "landscape".equals(to) ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+              : "portrait".equals(to) ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+              : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+        setRequestedOrientation(o);
+        if (tilt != null) { tilt.disable(); tilt = null; }
+        if (o == android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) return;
+        tiltWas = -1; tiltSeen = -1; tiltCount = 0;
+        tilt = new android.view.OrientationEventListener(this) {
+            @Override public void onOrientationChanged(int deg) {
+                if (deg == ORIENTATION_UNKNOWN) return;
+                int q = (deg >= 45 && deg < 135) || (deg >= 225 && deg < 315) ? 1 : 0; // 1: on its side, 0: upright (as made)
+                if (tiltWas < 0) { tiltWas = q; return; } // how it lay when the button was pressed
+                if (q == tiltWas) { tiltCount = 0; return; }
+                if (q == tiltSeen) tiltCount++; else { tiltSeen = q; tiltCount = 1; }
+                if (tiltCount >= 15) { Log.i(TAG, "the device turned: it decides again"); turn("auto"); } // turned, and held there
+            }
+        };
+        if (tilt.canDetectOrientation()) tilt.enable();
     }
 
     @Override protected void onCreate(Bundle b) {
