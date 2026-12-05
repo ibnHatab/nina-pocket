@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/metis-lang-dev/metis-agent/go/pkg/metishome"
+	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	fmobile "github.com/nina-ai-dev/fsttm-live/pkg/mobile"
 	"github.com/nina-ai-dev/nina-live/tasks"
 	"github.com/sky-valley/pi/ai"
