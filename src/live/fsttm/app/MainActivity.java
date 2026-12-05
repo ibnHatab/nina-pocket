@@ -684,7 +684,9 @@ public class MainActivity extends Activity implements Speaker, Device {
         Mobile.listen(false);
         String u = radioUrl;
         stopRadio("the Activity ended");
-        radioGone(u, "failed"); // she runs on without it
+        // she runs on without it: her rules told it stopped as the person's (the app closed), never a station failure,
+        // which would mark it dead and start the next station with no Activity to play it (review, 2026-12-05)
+        radioGone(u, "person");
         AudioTrack v = voice; voice = null; if (v != null) v.release();
         if (web != null) { ((android.view.ViewGroup) web.getParent()).removeView(web); web.destroy(); web = null; }
         super.onDestroy();
