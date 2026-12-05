@@ -46,7 +46,7 @@ jobs:
           get nina-ai-dev/nina-ha-integration acasa "$ACASA_REF"
           get metis-lang-dev/metis-lang perotheia-packages/metis-lang "$METIS_REF"
           get nina-ai-dev/nina-narratives nina-narratives "${{ inputs.narratives_ref || 'main' }}"   # nina-live's catalog/domains
-          for p in nina-ha-plugin nina-google-plugin nina-communication-plugin; do get "nina-ai-dev/$p" "$p" main; done   # nina-narratives' plugin domains
+          for p in nina-household-plugin nina-ha-plugin nina-google-plugin nina-communication-plugin; do get "nina-ai-dev/$p" "$p" main; done   # nina-narratives' plugin domains (the household: the home's interface and map, linked from devices/)
           for d in fsttm-live nina-live acasa perotheia-packages/metis-lang nina-narratives nina-ha-plugin nina-google-plugin nina-communication-plugin; do echo "$d $(git -C $d log --oneline -1)"; done
       - uses: actions/setup-go@v6
         with: {go-version: '1.26', cache: false}
