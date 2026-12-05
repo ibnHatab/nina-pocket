@@ -12,7 +12,8 @@
 #   is proven; it has no Google Play services sign-in (src-noplay/).
 #
 # The checkouts beside this one (REPO_ROOT, default ..): fsttm-live (the bridge, pkg/mobile),
-# nina-live (Nina: prompts/, catalog/), nina-google-plugin, acasa (her face: ha-ui/www/nina), Nina's package: nina/ here,
+# nina-live (Nina: prompts/, catalog/, and her package in the app: mobile/, its own module), nina-google-plugin,
+# nina-ha-plugin, acasa (her face: ha-ui/www/nina); nina/ here is only the bind module (bind.go: what is bound),
 # perotheia-packages/metis-lang (libmetis_rt; metisc when the catalog's image is not built).
 # Env: ANDROID_HOME (~/Android/Sdk), ANDROID_NDK_HOME (its newest ndk), JAVA_HOME (Gradle's JDK 17+; default Android
 # Studio's /opt/android-studio/jbr when there), KEYSTORE / KEYSTORE_PASS / KEY_ALIAS (Gradle: else
@@ -71,7 +72,8 @@ rt="$METIS_LANG_DIR/runtime"
 export CGO_CFLAGS="-I$rt/c" CGO_LDFLAGS="-L$cache -lmetis_rt -lc++_static -lc++abi -lm -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384"
 
 echo "== gomobile bind ($GOTARGET, API $API)"
-# Nina's package is this repo's nina/ (its own module: it requires nina-live, fsttm-live, nina-google-plugin and nina-ha-plugin, whose
+# Nina's package is nina-live's mobile/ (its own module: one package, the app's and nina-local's), bound from this repo's
+# nina/ (the bind module: it requires nina-live/mobile, fsttm-live, nina-google-plugin and nina-ha-plugin, whose
 # checkouts sit beside this one; go.mod replaces them by ../../<repo>). gomobile reads go.mod's replaces, not a
 # go.work; a REPO_ROOT elsewhere gets its own for the build only (go.mod and go.sum restored on exit)
 export GOWORK=off GOTOOLCHAIN="${GOTOOLCHAIN_BIND:-go1.26.11}"
@@ -82,10 +84,11 @@ done
 cp "$MOD/go.mod" "$cache/go.mod.keep"; cp "$MOD/go.sum" "$cache/go.sum.keep"
 trap 'cp "$cache/go.mod.keep" "$MOD/go.mod"; cp "$cache/go.sum.keep" "$MOD/go.sum"' EXIT
 (cd "$MOD" && go mod edit -replace "github.com/nina-ai-dev/fsttm-live=$FSTTM" -replace "github.com/nina-ai-dev/nina-live=$NINA" \
+   -replace "github.com/nina-ai-dev/nina-live/mobile=$NINA/mobile" -replace "github.com/ggerganov/whisper.cpp/bindings/go=$NINA/mobile/whisper-stub" \
    -replace "github.com/nina-ai-dev/nina-google-plugin=$REPO_ROOT/nina-google-plugin" \
    -replace "github.com/nina-ai-dev/nina-ha-plugin=$REPO_ROOT/nina-ha-plugin" && go mod tidy > /dev/null 2>&1 || true)
 (cd "$MOD" && PATH="$HOME/go/bin:$PATH" "$gomobile" bind -target=$GOTARGET -androidapi $API -javapkg live.fsttm \
-  -o "$out/bridge.aar" github.com/nina-ai-dev/fsttm-live/pkg/mobile github.com/ibnHatab/nina-pocket/nina)
+  -o "$out/bridge.aar" github.com/nina-ai-dev/fsttm-live/pkg/mobile github.com/nina-ai-dev/nina-live/mobile)
 (cd "$out" && unzip -q -o bridge.aar classes.jar "jni/$ABI/*" && cp jni/$ABI/*.so "apk/lib/$ABI/")
 # the wake word (arm64 only; the user, 2026-11-30: no reason for it on older 32-bit devices): openWakeWord's models
 # and Microsoft's ONNX runtime for Android (the AAR from Maven Central, checked against its sha1; cached)
@@ -132,9 +135,9 @@ fi
 for old in "$NINA"/catalog/domains/build/home.image.v-*; do [ "$old" = "$NINA/catalog/domains/build/home.image.$gold" ] || rm -rf "$old"; done
 cp -rL "$NINA/catalog" "$out/assets/catalog"                    # -L: catalog/domains may be a link (the narratives' devices)
 rm -rf "$out/assets/catalog/tests" "$out/assets/catalog/deploy"
-cp "$MOD/home.map.json" "$out/assets/catalog/world/home.map.json"   # an empty house: no rooms, no devices (app.NoDevice)
-cp "$MOD/android.yaml" "$out/assets/nina/dialogue.yaml"
-cp "$MOD/nina.yaml" "$out/assets/nina/nina.yaml"
+cp "$NINA/mobile/home.map.json" "$out/assets/catalog/world/home.map.json"   # an empty house: no rooms, no devices (app.NoDevice)
+cp "$NINA/mobile/android.yaml" "$out/assets/nina/dialogue.yaml"
+cp "$NINA/mobile/nina.yaml" "$out/assets/nina/nina.yaml"
 cp "$NINA/prompts/nina.md" "$NINA/prompts/voice.md" "$NINA/prompts/premises.md" "$out/assets/nina/" # premises.md: her premise-free defaults (the charter's slots)
 # Nina's own Google sign-in client (PROTOTYPE s-5621d2ba): a Desktop app client's JSON (an installed app's secret: not
 # truly secret, but never committed), read by her Google setup from ~/nina/ on the phone. NINA_SIGNIN_JSON: its file.
@@ -155,7 +158,7 @@ for p in nina-google-plugin nina-ha-plugin; do
   [ -d "$REPO_ROOT/$p/web" ] && cp -r "$REPO_ROOT/$p/web" "$out/assets/plugins/$p/"
 done
 # the app's own plugin, nina-android: its data part (plugin/: the intent table), the copy used until the marketplace's
-# is installed (nina/android.go reads the installed one first)
+# is installed (nina-live mobile/android.go reads the installed one first)
 mkdir -p "$out/assets/plugins/nina-android" && cp -r "$here/plugin/plugin.yaml" "$here/plugin/intents.json" "$here/plugin/web" "$out/assets/plugins/nina-android/"
 
 }

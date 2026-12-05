@@ -2,12 +2,13 @@ module github.com/ibnHatab/nina-pocket/nina
 
 go 1.26.0
 
-// the checkouts beside nina-pocket (build.sh's REPO_ROOT; the CI clones them there): Nina, the bridge, her Google and Home Assistant plugins
+// the bind module (bind.go): the checkouts beside nina-pocket (build.sh's REPO_ROOT; the CI clones them there): Nina, the bridge, her Google and Home Assistant plugins
 replace (
 	github.com/nina-ai-dev/fsttm-live => ../../fsttm-live
 	github.com/nina-ai-dev/nina-google-plugin => ../../nina-google-plugin
 	github.com/nina-ai-dev/nina-ha-plugin => ../../nina-ha-plugin
 	github.com/nina-ai-dev/nina-live => ../../nina-live
+	github.com/nina-ai-dev/nina-live/mobile => ../../nina-live/mobile // Nina's package in the app (its own module there)
 )
 
 require (
@@ -64,4 +65,4 @@ require (
 	modernc.org/sqlite v1.63.0 // indirect
 )
 
-replace github.com/ggerganov/whisper.cpp/bindings/go => ./whisper-stub
+replace github.com/ggerganov/whisper.cpp/bindings/go => ../../nina-live/mobile/whisper-stub // fsttm-live's local transcriber: not on a phone
