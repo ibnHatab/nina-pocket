@@ -10,8 +10,8 @@ import (
 
 	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
 	fmobile "github.com/nina-ai-dev/fsttm-live/pkg/mobile"
-	_ "github.com/nina-ai-dev/nina-google-plugin/binding"        // her Google Services plugin (registers google-services): the setup's Google steps, her Google backends
-	_ "github.com/nina-ai-dev/nina-ha-plugin/binding"            // her Home Assistant plugin (registers home-assistant): the home, once installed with its address and token
+	_ "github.com/nina-ai-dev/nina-google-plugin/binding" // her Google Services plugin (registers google-services): the setup's Google steps, her Google backends
+	_ "github.com/nina-ai-dev/nina-ha-plugin/binding"     // her Home Assistant plugin (registers home-assistant): the home, once installed with its address and token
 	"github.com/nina-ai-dev/nina-live/app"
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
@@ -33,6 +33,7 @@ func init() {
 // image, built with the APK). The tablet's own radio, alarms and timers are the deployment's tools.
 func start(ctx context.Context, files string) (*dialogue.Dialogue, error) {
 	os.Setenv("HOME", files) // the config's ~/ (Android's own HOME is not the app's)
+	limitMemory()            // her Go memory, within the device's (memory.go)
 	raw, err := os.ReadFile(filepath.Join(files, "nina", "nina.yaml"))
 	if err != nil {
 		return nil, fmt.Errorf("her config: %w", err)
