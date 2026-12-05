@@ -108,7 +108,7 @@ rm -rf "$out/assets/catalog/tests" "$out/assets/catalog/deploy"
 cp "$MOD/home.map.json" "$out/assets/catalog/world/home.map.json"   # an empty house: no rooms, no devices (app.NoDevice)
 cp "$MOD/android.yaml" "$out/assets/nina/dialogue.yaml"
 cp "$MOD/nina.yaml" "$out/assets/nina/nina.yaml"
-cp "$NINA/prompts/nina.md" "$NINA/prompts/voice.md" "$out/assets/nina/"
+cp "$NINA/prompts/nina.md" "$NINA/prompts/voice.md" "$NINA/prompts/premises.md" "$out/assets/nina/" # premises.md: her premise-free defaults (the charter's slots)
 cp -rL "$ACASA/ha-ui/www/nina" "$out/assets/nina-ui"
 rm -f "$out/assets/nina-ui"/_test-* "$out/assets/nina-ui/parallax-test.html"
 # her plugins' cards (nina-live docs/design/plugin-cards.md): each plugin's plugin.yaml and web/, in plugins/<repo>/
