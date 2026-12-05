@@ -1,9 +1,10 @@
 # what a release (a tag v*) is built from: exactly the commits that were tested, one "folder commit" a line
-fsttm-live 78bc6d8285d495ef41c5b64cbd8b5e1abafb9b9f
-nina-live 050a2871db64cb1faf4b503c95d4d5f969ce290b
-acasa ee07fad70e1753f088b0565200609ec59afbfdcf
-perotheia-packages/metis-lang e6b115099fc25d498d597e88fa3a482aa9136a48
-nina-narratives 11c5536201e6e91bd7b37b3b0dbeb5fcab7b782b
-nina-ha-plugin e39010973d052ff17b7fef80a30a6af5a718c7c7
-nina-google-plugin f285f80bd8b0353b20469111ff292d42dd860043
-nina-communication-plugin 47c1ec03eb63a362215fd73445dba2b478773ad3
+fsttm-live f305f32b0a46607d0891dd6834b12c17da9cbd06
+nina-live c045dd22a1353408713c32a47a607b30f77fa24d
+acasa 93124123e16c0913d68eb663fbe47e06ea7b2779
+perotheia-packages/metis-lang adc308087cb2783823494e42c190426d844bae31
+nina-narratives 278843c63b7ba92da61959544e025465b018214c
+nina-household-plugin 4d6d1dc56831b2bdc412635dab3e3745b5068569
+nina-ha-plugin 261c3b75baf5adee370e245b399e0ee29bc6b96a
+nina-google-plugin 5a729b50238f48acf71f5953f27b827e0f8260c8
+nina-communication-plugin b3d635e199c43664e4cc3612c47d388fa6a84854
