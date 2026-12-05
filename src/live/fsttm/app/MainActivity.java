@@ -163,25 +163,31 @@ public class MainActivity extends Activity implements Speaker, Device {
     }
 
     void startGo() {
-        final String start;
         // the wake word's ONNX runtime (arm64 builds only): loaded before her start, so her Go side finds it in the
         // process as at home (fsttm-live oww); not there, her settings do not offer the wake word
         try { System.loadLibrary("onnxruntime"); Log.i(TAG, "onnxruntime loaded"); } catch (Throwable none) { /* a 32-bit build */ }
         try {
-            start = Mobile.start(getFilesDir().getPath(), java.util.TimeZone.getDefault().getID(), this);
+            Mobile.start(getFilesDir().getPath(), java.util.TimeZone.getDefault().getID(), this); // no page of its own
         } catch (Exception e) {
             Log.e(TAG, "start", e);
             web.loadData("<h3>Go side did not start: " + e + "</h3>", "text/html", "utf-8");
             return;
         }
-        // straight to her screen once she runs; the start page (her keys, the reason) only when she cannot
+        // her own pages only (PROTOTYPE s-5621d2ba; the maintainer, 2026-12-05): her setup's guide in her setup mode,
+        // else her panel, once she runs; when she cannot run, why (no plain start page any more)
         final android.os.Handler h = new android.os.Handler(getMainLooper());
         h.post(new Runnable() { public void run() {
             if (web == null) return; // this Activity is over
             String s = Mobile.status();
-            if ("running".equals(s)) web.loadUrl(Mobile.panel());
-            else if (s.startsWith("error") || s.equals("stopped") || s.equals("no persona")) web.loadUrl(start);
-            else h.postDelayed(this, 300);
+            if ("running".equals(s)) {
+                String p = Mobile.panel();
+                web.loadUrl(p);
+                if (p.contains("/setup.html")) askNotifications(); // her setup's "Nina is setting up" (Android 13+)
+            } else if (s.startsWith("error") || s.equals("stopped") || s.equals("no persona")) {
+                web.loadDataWithBaseURL(null, "<body style='background:#14100e;color:#e9ddd3;font:18px sans-serif;padding:24px'>"
+                        + "<h3>Nina did not start</h3><p>" + android.text.Html.escapeHtml(s) + "</p>"
+                        + "<p>Close the app and open it again; if it says the same, reinstall it.</p></body>", "text/html", "utf-8", null);
+            } else h.postDelayed(this, 300);
         }});
     }
 
@@ -245,7 +251,16 @@ public class MainActivity extends Activity implements Speaker, Device {
     }
 
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
-        if (r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED) startMic();
+        if (code == 1 && r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED) startMic();
+    }
+
+    /** Her setup's notification (SetupService) shown on Android 13+: asked once per start, with her setup's guide. */
+    static boolean notificationsAsked;
+    void askNotifications() {
+        if (android.os.Build.VERSION.SDK_INT < 33 || notificationsAsked) return;
+        notificationsAsked = true;
+        if (checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 2);
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
@@ -381,6 +396,9 @@ public class MainActivity extends Activity implements Speaker, Device {
                     return play.act(kind, a);
                 case "alarms.show":
                     return launch(new Intent(AlarmClock.ACTION_SHOW_ALARMS), "shown");
+                case "app.busy": // her setup works out of the app's sight: kept running (SetupService), or no longer
+                    SetupService.busy(this, a.optBoolean("on"), a.optString("why"));
+                    return ok(a.optBoolean("on") ? "kept running" : "released");
                 case "app.restart": { // her setup wrote what she reads at her start: the app starts again (Restarter, from the front)
                     final Intent i = new Intent(getApplicationContext(), Restarter.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             .putExtra("pid", android.os.Process.myPid());

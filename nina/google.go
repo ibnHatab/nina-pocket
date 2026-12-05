@@ -21,6 +21,9 @@ func init() {
 	// the browser's sign-in (no Play services, or it failed) ends on the loopback's page: it opens her app again
 	// (AndroidManifest.xml's nina-pocket://signed-in; Chrome's intent: form, which it opens without asking first)
 	binding.SetReturnURL("intent://signed-in#Intent;scheme=nina-pocket;package=live.nina.pocket;end")
+	// the app kept running while her setup works out of its sight (the browser, Google's screens, her projects made):
+	// SetupService, a foreground service "Nina is setting up" (the maintainer, 2026-12-05: the Pixel froze the app)
+	binding.SetBusy(func(on bool, why string) { fmobile.Act("app.busy", map[string]any{"on": on, "why": why}) })
 }
 
 // GoogleAuthorized is the app's answer to the authorization id (PlayAuth.java: Nina.googleAuthorized): the token

@@ -8,7 +8,12 @@
   <uses-permission android:name="android.permission.RECORD_AUDIO"/>
   <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
   <uses-permission android:name="android.permission.INTERNET"/>
-  <uses-permission android:name="com.android.alarm.permission.SET_ALARM"/>  <!-- the Android plugin: the Clock app's alarm and timer intents -->
+  <uses-permission android:name="com.android.alarm.permission.SET_ALARM"/>
+  <!-- her setup kept running while the person is in the browser or while she makes their projects (SetupService) -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
+  <uses-permission android:name="android.permission.WAKE_LOCK"/>
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>  <!-- the Android plugin: the Clock app's alarm and timer intents -->
   <!-- the device's text-to-speech service (her setup's narration; Android 11+ needs it declared) -->
   <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
     <!-- the Android plugin's open_app: the launcher's apps by name (Android 11+ needs them declared) -->
@@ -32,6 +37,8 @@
         <data android:scheme="nina-pocket" android:host="signed-in"/>
       </intent-filter>
     </activity>
+    <!-- her setup kept running (PROTOTYPE s-5621d2ba): on while a step works out of the app's sight, off after -->
+    <service android:name="live.fsttm.app.SetupService" android:exported="false" android:foregroundServiceType="dataSync"/>
     <!-- her app started again from the front (her setup's Restart): a process of its own, no screen of its own -->
     <activity android:name="live.fsttm.app.Restarter" android:process=":restart" android:exported="false"
               android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true"/>
