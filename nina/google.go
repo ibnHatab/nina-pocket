@@ -1,16 +1,48 @@
 package nina
 
 import (
+	"context"
+	"errors"
+	"time"
+
 	fmobile "github.com/nina-ai-dev/fsttm-live/pkg/mobile"
+	"github.com/nina-ai-dev/nina-google-plugin/binding"
+	"github.com/nina-ai-dev/nina-google-plugin/creds"
 
 	"github.com/ibnHatab/nina-pocket/nina/playauth"
 )
 
 // Google's sign-in through Google Play services (PROTOTYPE; nina/playauth): the app's actions ask, and the app answers
-// here. TODO(nina-google-plugin): her Google setup asks playauth for the token when playauth.Available(), and keeps
-// its browser sign-in otherwise.
-func init() { playauth.Act = fmobile.Act }
+// here. Her Google setup (nina-google-plugin binding.SetPlatformAuth) asks playauth for the token when it is
+// Available, and keeps its browser sign-in otherwise; her Google calls renew it silently.
+func init() {
+	playauth.Act = fmobile.Act
+	binding.SetPlatformAuth(playAuth{})
+}
 
 // GoogleAuthorized is the app's answer to the authorization id (PlayAuth.java: Nina.googleAuthorized): the token
 // and its scopes, or why not, as JSON. It returns at once.
 func GoogleAuthorized(id, result string) { playauth.Deliver(id, result) }
+
+// playAuth is playauth as the plugin's creds.Platform.
+type playAuth struct{}
+
+func (playAuth) Available() bool { return playauth.Available() }
+
+func (playAuth) Authorize(ctx context.Context, scopes []string, interactive bool, account string) (string, []string, string, int, error) {
+	g, err := playauth.Authorize(ctx, scopes, playauth.Options{Interactive: interactive, Account: account})
+	if err != nil {
+		var e *playauth.Error
+		if errors.As(err, &e) {
+			return "", nil, "", 0, &creds.PlatformError{Code: e.Code, Msg: e.Msg}
+		}
+		return "", nil, "", 0, err // the context's end: "failed" to the plugin
+	}
+	expiresIn := 0 // playauth's Expiry already has its margin: the plugin's own then (50 minutes less 5)
+	if d := int(g.Expiry.Sub(time.Now()).Seconds()); d > 0 {
+		expiresIn = d
+	}
+	return g.AccessToken, g.Scopes, g.Account, expiresIn, nil
+}
+
+func (playAuth) Clear(token string) error { return playauth.Clear(token) }
