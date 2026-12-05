@@ -46,6 +46,7 @@ prepare)
   grep -q "127.0.0.1:$PANEL_PORT" "$dir/nina/dialogue.yaml" || { echo "dialogue.yaml: the panel's address not set" >&2; exit 1; }
   if [ -n "${NINA_SIGNIN_JSON:-}" ]; then install -m 600 "$NINA_SIGNIN_JSON" "$dir/nina/nina-signin-desktop.json"; fi
   rm -f "$dir/.config/fsttm/gemini.key" "$dir/.config/fsttm/gemini-tasks.key"   # no Gemini key: her setup mode
+  [ "${FRESH:-}" = 1 ] && rm -rf "$dir/.local/share/nina" "$dir/.config/nina"/google-token.json*   # FRESH=1: her memory and sign-in forgotten
   echo "prepared $dir"
   ;;
 start)
@@ -55,11 +56,20 @@ start)
   (cd "$mod" && CGO_CFLAGS="-I$ML/runtime/c" CGO_LDFLAGS="-L$ML/runtime/build -Wl,-rpath,$ML/runtime/build" \
     GOWORK=off go build -o "$dir/bin/nina-local" ./cmd/nina-local)
   if [ -f "$dir/nina-local.pid" ] && kill -0 "$(cat "$dir/nina-local.pid")" 2>/dev/null; then echo "running: $(cat "$dir/nina-local.pid")"; exit 0; fi
-  cd "$dir" && nohup "$dir/bin/nina-local" -home "$dir" >> "$dir/nina-local.log" 2>&1 < /dev/null &
+  cd "$dir"
+  nohup "$dir/bin/nina-local" -home "$dir" >> "$dir/nina-local.log" 2>&1 < /dev/null &   # $!: her own pid (a restart execs in place)
   echo $! > "$dir/nina-local.pid"; echo "started: pid $(cat "$dir/nina-local.pid"), log $dir/nina-local.log, panel http://localhost:$PANEL_PORT/nina/setup.html"
   ;;
 stop)
-  [ -f "$dir/nina-local.pid" ] && kill "$(cat "$dir/nina-local.pid")" 2>/dev/null && echo "stopped $(cat "$dir/nina-local.pid")"; rm -f "$dir/nina-local.pid"
+  if [ -f "$dir/nina-local.pid" ]; then
+    pid=$(cat "$dir/nina-local.pid")
+    if kill "$pid" 2>/dev/null; then
+      for _ in $(seq 50); do kill -0 "$pid" 2>/dev/null || break; sleep 0.2; done
+      kill -0 "$pid" 2>/dev/null && kill -9 "$pid"
+      echo "stopped $pid"
+    fi
+    rm -f "$dir/nina-local.pid"
+  fi
   ;;
 state)
   curl -fsS "http://127.0.0.1:$PANEL_PORT/api/setup"; echo
