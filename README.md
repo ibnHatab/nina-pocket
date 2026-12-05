@@ -16,6 +16,20 @@ catalog with its built image, her character, her config, her face from acasa) ar
 into the app's private files on the first start and after an update. Her Gemini key and, optionally, her
 place for the weather are typed on the start page and stay on the device.
 
+## Install and update
+
+Releases are on [GitHub Releases](https://github.com/ibnHatab/nina-pocket/releases), both variants signed with
+the release key (certificate SHA-256 `08:E8:F0:80:82:08:E8:90:2C:F4:D1:44:DF:01:C0:43:C7:7F:55:B8:91:ED:76:3C:D5:2B:96:36:44:CD:2F:A2`).
+The package `live.nina.pocket` is registered for Android developer verification under a limited-distribution
+account: a certified phone must be one of its authorized devices (ask the maintainer to add yours).
+
+Updates: [Obtainium](https://github.com/ImranR98/Obtainium) follows the releases. On the phone, open
+[`obtainium://add/https://github.com/ibnHatab/nina-pocket`](obtainium://add/https://github.com/ibnHatab/nina-pocket),
+then in Add app set *Filter links by regex* to `arm64` (or `arm32`), *Expected signing certificate hashes* to
+the SHA-256 above, and Add. Obtainium then offers each new release and refuses an APK signed with another key.
+Obtainium's own authors have said they will not register for developer verification, so it may stop
+installing on certified devices once Google enforces it (2027 outside the first countries).
+
 ## Build
 
 No Android Studio or Gradle: the SDK's build tools, the NDK and gomobile.
