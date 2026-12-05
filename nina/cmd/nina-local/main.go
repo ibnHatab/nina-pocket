@@ -18,7 +18,7 @@ import (
 	"sync/atomic"
 	"syscall"
 
-	_ "github.com/ibnHatab/nina-pocket/nina" // as in the app: her Google plugin (and its platform sign-in, unavailable here), the HA plugin
+	"github.com/ibnHatab/nina-pocket/nina" // as in the app: her Google plugin (and its platform sign-in, unavailable here), the HA plugin, her place
 	"github.com/nina-ai-dev/nina-live/app"
 )
 
@@ -37,6 +37,7 @@ func main() {
 	if err != nil {
 		stdlog.Fatalf("her config: %v", err)
 	}
+	raw = append(raw, nina.Place(h)...) // her place for the weather, as the phone reads it
 	var c app.Config
 	if err := app.LoadConfig(raw, &c); err != nil {
 		stdlog.Fatalf("her config: %v", err)
@@ -45,7 +46,8 @@ func main() {
 	var again atomic.Bool
 	b := app.Backends{Device: app.NoDevice{}, // an empty house, as on the phone before the home-assistant plugin
 		Restart: func() { again.Store(true); stop() }, // her setup's Restart: this program again (below)
-		Has:     []string{"desktop-local"}}
+		Has:     []string{"desktop-local"},
+		Setup:   nina.Setup(h)} // the phone's own steps: her place for the weather
 	if b, err = app.WithHome(ctx, c, b); err != nil {
 		stdlog.Fatalf("the home: %v", err)
 	}

@@ -50,8 +50,8 @@ func start(ctx context.Context, files string) (*dialogue.Dialogue, error) {
 		Music:   androidMusic{},                   // the Android plugin: the app's media player is the music domain's backend
 		Tools:   []tasks.Tool{intentsTool(files)}, // and its intents tool (opens things on the device)
 		Restart: func() { fmobile.Act("app.restart", nil) },
-		Setup:   []setup.Integration{placeSetup(filepath.Join(files, placeFile))}, // her place for the weather, optional
-		Has:     []string{"android", "android-actions/1"}} // for the plugins' needs: her app on a phone or tablet (its action set 1)
+		Has:     []string{"android", "android-actions/1"}, // for the plugins' needs: her app on a phone or tablet (its action set 1)
+		Setup:   Setup(files)}                             // the app's own steps in her setup: her place for the weather
 	// the home: the home-assistant plugin's when it is installed (its Settings: the address, e.g. http://192.168.1.140:8123,
 	// and a token), discovered from its registries; else the empty house. Her own player stays hers
 	if b, err = app.WithHome(ctx, c, b); err != nil {
@@ -121,8 +121,8 @@ func placeSetup(path string) setup.Integration {
 	return setup.Integration{ID: "place", Title: "Her place for the weather", Optional: true,
 		Why: "where her weather is for: a latitude and longitude, kept on this device",
 		Steps: []setup.Step{{ID: "place", Title: "Her place", Input: "text", Placeholder: "48.85, 2.35",
-			Text: "Type the latitude and longitude of where you are (e.g. 48.85, 2.35), then Check and keep, then Next.",
-			Say:  "Type the latitude and longitude of where you are, for my weather, then press Check and keep, and Next.",
+			Text:  "Type the latitude and longitude of where you are (e.g. 48.85, 2.35), then Check and keep, then Next.",
+			Say:   "Type the latitude and longitude of where you are, for my weather, then press Check and keep, and Next.",
 			Check: check,
 			Save: func(_ *setup.Setup, v string) error {
 				if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
