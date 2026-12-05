@@ -18,6 +18,9 @@ import (
 func init() {
 	playauth.Act = fmobile.Act
 	binding.SetPlatformAuth(playAuth{})
+	// the browser's sign-in (no Play services, or it failed) ends on the loopback's page: it opens her app again
+	// (AndroidManifest.xml's nina-pocket://signed-in; Chrome's intent: form, which it opens without asking first)
+	binding.SetReturnURL("intent://signed-in#Intent;scheme=nina-pocket;package=live.nina.pocket;end")
 }
 
 // GoogleAuthorized is the app's answer to the authorization id (PlayAuth.java: Nina.googleAuthorized): the token

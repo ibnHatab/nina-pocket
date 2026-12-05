@@ -23,6 +23,14 @@
         <action android:name="android.intent.action.MAIN"/>
         <category android:name="android.intent.category.LAUNCHER"/>
       </intent-filter>
+      <!-- back from the browser after her Google sign-in (PROTOTYPE s-5621d2ba): the loopback's page opens
+           nina-pocket://signed-in (nina-google-plugin binding.SetReturnURL); singleTask: her running screen comes back -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+        <category android:name="android.intent.category.BROWSABLE"/>
+        <data android:scheme="nina-pocket" android:host="signed-in"/>
+      </intent-filter>
     </activity>
     <!-- her app started again from the front (her setup's Restart): a process of its own, no screen of its own -->
     <activity android:name="live.fsttm.app.Restarter" android:process=":restart" android:exported="false"
