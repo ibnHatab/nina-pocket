@@ -359,8 +359,24 @@ public class MainActivity extends Activity implements Speaker, Device {
                 case "radio.play": {
                     final String url = a.getString("url");
                     if (a.has("volume")) radioVolume = (float) a.getDouble("volume");
-                    runOnUiThread(new Runnable() { public void run() { playRadio(url); }});
-                    return "{\"status\":\"starting\",\"usage\":" + JSONObject.quote(radioUsage()) + "}";
+                    // the station opened, or not, before the answer (the Pixel, 2026-12-05: an Opus stream failed after 34 s,
+                    // and her music rules had long said it played): a failure or a slow open is an error, and her music
+                    // host tries the next station (playOne), marking this one
+                    if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) { // never wait on the UI thread
+                        playRadio(url);
+                        return "{\"status\":\"starting\",\"usage\":" + JSONObject.quote(radioUsage()) + "}";
+                    }
+                    final RadioWait w = new RadioWait();
+                    runOnUiThread(new Runnable() { public void run() { w.gen = playRadio(url, w); }});
+                    boolean done = w.latch.await(RADIO_OPEN_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
+                    if (!done) {
+                        runOnUiThread(new Runnable() { public void run() {
+                            if (radioWait == w) { radioWait = null; stopRadio("too slow to open (" + RADIO_OPEN_MS + " ms)"); }
+                        }});
+                        return err("the station did not open within " + (RADIO_OPEN_MS / 1000) + " s");
+                    }
+                    if (w.error != null) return err(w.error);
+                    return "{\"status\":\"playing\",\"usage\":" + JSONObject.quote(radioUsage()) + "}";
                 }
                 case "radio.stop":
                     runOnUiThread(new Runnable() { public void run() { stopRadio("radio.stop (her tool)"); }});
@@ -494,9 +510,21 @@ public class MainActivity extends Activity implements Speaker, Device {
         return ok(what);
     }
 
-    void playRadio(String url) {
+    /** RadioWait: radio.play waiting for its station to open (prepared) or fail. */
+    static final class RadioWait {
+        final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+        volatile String error;
+        volatile int gen;
+    }
+    RadioWait radioWait; // UI thread: the play waiting for this station's outcome; its failures go to it, not radioGone
+    static final long RADIO_OPEN_MS = 10000;
+
+    void playRadio(String url) { playRadio(url, null); }
+
+    int playRadio(String url, final RadioWait wait) {
         stopRadio("a new station");
         final int gen = ++radioGen;
+        radioWait = wait;
         radio = new MediaPlayer();
         radioUrl = url;
         try {
@@ -508,12 +536,17 @@ public class MainActivity extends Activity implements Speaker, Device {
                 public void onPrepared(MediaPlayer mp) {
                     if (gen != radioGen || mp != radio) { try { mp.release(); } catch (Exception ignored) {} return; } // stopped while buffering
                     radioStarted = true; radioLevel();
+                    if (radioWait != null) { radioWait.latch.countDown(); radioWait = null; } // opened
                     if (hushPending && hushedGen == gen) { Log.i(TAG, "radio ready, held: hushed"); return; } // she listens: it starts at continue
                     mp.start(); Log.i(TAG, "radio playing (" + radioUsage() + ")"); }});
             radio.setOnErrorListener(new MediaPlayer.OnErrorListener() {
                 public boolean onError(MediaPlayer mp, int what, int extra) { Log.w(TAG, "radio error " + what + "/" + extra);
                     if (gen != radioGen || mp != radio) return true; // an older station's: released already
-                    stopRadio("player error " + what + "/" + extra); radioGone(url, "failed"); return true; }});
+                    RadioWait w = radioWait; radioWait = null;
+                    stopRadio("player error " + what + "/" + extra);
+                    if (w != null) { w.error = "the station would not open (player error " + what + "/" + extra + ")"; w.latch.countDown(); }
+                    else radioGone(url, "failed");
+                    return true; }});
             radio.setOnCompletionListener(new MediaPlayer.OnCompletionListener() { // a live stream has no end: the server closed it
                 public void onCompletion(MediaPlayer mp) {
                     if (gen != radioGen || mp != radio) return;
@@ -521,15 +554,19 @@ public class MainActivity extends Activity implements Speaker, Device {
             radio.prepareAsync();
         } catch (Exception e) {
             Log.w(TAG, "radio", e);
+            RadioWait w = radioWait; radioWait = null;
             stopRadio("could not open " + e);
-            radioGone(url, "failed");
+            if (w != null) { w.error = "could not open: " + e; w.latch.countDown(); }
+            else radioGone(url, "failed");
         }
+        return gen;
     }
 
     boolean radioStarted; // prepared and started: stop() is legal only then (a stop while it loads: error -38 on the Pixel)
 
     void stopRadio(String why) {
         radioGen++;
+        if (radioWait != null) { radioWait.error = "stopped before it opened: " + why; radioWait.latch.countDown(); radioWait = null; }
         if (radio != null) {
             Log.i(TAG, "radio stop: " + why + (radioStarted ? "" : " (while loading)"));
             if (radioStarted) try { radio.stop(); } catch (Exception ignored) {}
