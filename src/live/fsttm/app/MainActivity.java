@@ -336,7 +336,6 @@ public class MainActivity extends Activity implements Speaker, Device {
     /** Speaker: her voice as it streams (s16le mono, 24 kHz); Go paces it in real time. */
     @Override public void voice(byte[] pcm) {
         if (!voiceOn || voice == null) return; // switched off on her card, or this Activity is over
-        voiceDuck();
         try { voice.write(pcm, 0, pcm.length); } catch (IllegalStateException released) { /* the Activity ended meanwhile */ }
     }
 
@@ -352,13 +351,6 @@ public class MainActivity extends Activity implements Speaker, Device {
     String radioUrl; // what radio plays or loads, null when none
     int radioGen; // each play or stop: a stream that becomes ready after a newer one is dropped
     float radioVolume = 0.6f;
-    long duckedUntil;
-    static final float DUCK = 0.25f; // the radio under her voice
-    // personDuck: the radio down for the person (Go's Duck: her name heard, the person speaking, until the floor is free;
-    // the maintainer, 2026-12-05, build 60: the radio mixed with the person's voice): to DEEP of its volume, or paused
-    // ("radio_duck" "pause"), the trial's choice until the numbers decide
-    volatile boolean personDuck;
-    static final float DEEP = 0.1f;
 
     @Override public String act(String kind, String args) {
         try {
@@ -515,7 +507,9 @@ public class MainActivity extends Activity implements Speaker, Device {
             radio.setOnPreparedListener(new MediaPlayer.OnPreparedListener() {
                 public void onPrepared(MediaPlayer mp) {
                     if (gen != radioGen || mp != radio) { try { mp.release(); } catch (Exception ignored) {} return; } // stopped while buffering
-                    radioStarted = true; radioLevel(); if (!radioPaused) mp.start(); Log.i(TAG, "radio playing (" + radioUsage() + ")"); }});
+                    radioStarted = true; radioLevel();
+                    if (hushPending && hushedGen == gen) { Log.i(TAG, "radio ready, held: hushed"); return; } // she listens: it starts at continue
+                    mp.start(); Log.i(TAG, "radio playing (" + radioUsage() + ")"); }});
             radio.setOnErrorListener(new MediaPlayer.OnErrorListener() {
                 public boolean onError(MediaPlayer mp, int what, int extra) { Log.w(TAG, "radio error " + what + "/" + extra);
                     if (gen != radioGen || mp != radio) return true; // an older station's: released already
@@ -544,7 +538,6 @@ public class MainActivity extends Activity implements Speaker, Device {
         }
         radioUrl = null;
         radioStarted = false;
-        radioPaused = false;
     }
 
     /** The radio stopped and she did not ask (its stop button, a failure): without this she believes it still plays. */
@@ -552,48 +545,58 @@ public class MainActivity extends Activity implements Speaker, Device {
         if (url != null) Mobile.stopped("radio", url, why);
     }
 
-    /** Her voice over the radio: the radio down while she speaks, up 800 ms after her last word. */
-    void voiceDuck() {
-        final MediaPlayer r = radio;
-        if (r == null) return;
-        boolean was = System.currentTimeMillis() < duckedUntil;
-        duckedUntil = System.currentTimeMillis() + 800;
-        if (was) return;
-        runOnUiThread(new Runnable() { public void run() { radioLevel(); }});
-        final android.os.Handler h = new android.os.Handler(getMainLooper());
-        h.postDelayed(new Runnable() { public void run() {
-            if (System.currentTimeMillis() < duckedUntil) { h.postDelayed(this, 200); return; }
-            if (radio == r) radioLevel();
-        }}, 900);
+    // ---- Hush and continue (fsttm-live dialogue.Husher; the maintainer, 2026-12-05, build 61: "when her name is
+    // detected, ALL sound output from any source STOPS"; it continues when she sleeps, only if needed) ----
+
+    String hushedUrl;   // the station paused at hush ("" none), resumed at continue only if it is still the one held
+    int hushedGen;      // radioGen at hush: a stop or a new station since (the person's "stop the radio") changes it
+    long hushedAt;
+    boolean hushPending; // hushed while the station loads: it does not start when ready
+    static final long RESUME_FRESH_MS = 20000; // paused longer than this, a live stream is opened again, not resumed
+
+    /** Speaker: her name heard, or the person speaking to her: the radio pauses (not stops), remembered. */
+    @Override public void hush() {
+        runOnUiThread(new Runnable() { public void run() {
+            if (hushedUrl != null || radio == null || radioUrl == null) return; // hushed already, or nothing plays
+            hushedUrl = radioUrl; hushedGen = radioGen; hushedAt = System.currentTimeMillis();
+            if (!radioStarted) { hushPending = true; Log.i(TAG, "radio hushed while loading"); return; }
+            try { radio.pause(); Log.i(TAG, "radio hushed (paused)"); }
+            catch (Exception e) { Log.w(TAG, "radio hush: " + e); hushedUrl = null; }
+        }});
     }
 
-    /** Speaker: the radio down for the person (on) or back (Go's ducking). */
-    @Override public void duck(final boolean on) {
-        personDuck = on;
-        runOnUiThread(new Runnable() { public void run() { radioLevel(); }});
+    /** Speaker: she sleeps again: the radio paused at hush plays on, if nothing stopped or changed it since. */
+    @Override public void continue_() {
+        runOnUiThread(new Runnable() { public void run() {
+            String url = hushedUrl;
+            hushedUrl = null;
+            boolean pending = hushPending;
+            hushPending = false;
+            if (url == null) return;
+            if (radio == null || radioGen != hushedGen || !url.equals(radioUrl)) { Log.i(TAG, "radio continue: stopped or changed since, left"); return; }
+            if (!radioStarted) { Log.i(TAG, "radio continue: still loading, it starts when ready"); return; }
+            long paused = System.currentTimeMillis() - hushedAt;
+            if (paused > RESUME_FRESH_MS) { // a live stream paused long may have lost its connection: the same station again
+                Log.i(TAG, "radio continue: paused " + paused + " ms, the station opened again");
+                playRadio(url);
+                return;
+            }
+            try { radio.start(); Log.i(TAG, "radio continue: resumed after " + paused + " ms" + (pending ? " (held while loading)" : "")); }
+            catch (Exception e) { Log.w(TAG, "radio continue: " + e + ", the station opened again"); playRadio(url); }
+        }});
     }
 
-    boolean radioPaused; // paused for the person ("radio_duck" "pause")
-
-    /** radioLevel: the radio's volume now: down deeply (or paused) for the person, down under her voice, else its own. UI thread. */
+    /** radioLevel: the radio at its own volume. UI thread. */
     void radioLevel() {
         final MediaPlayer r = radio;
         if (r == null || !radioStarted) return;
-        boolean pause = "pause".equals(prefs.getString("radio_duck", ""));
-        float v = radioVolume;
-        if (personDuck && !pause) v *= DEEP;
-        else if (System.currentTimeMillis() < duckedUntil) v *= DUCK;
-        try {
-            r.setVolume(v, v);
-            if (pause && personDuck && !radioPaused) { r.pause(); radioPaused = true; }
-            else if (radioPaused && !(pause && personDuck)) { r.start(); radioPaused = false; }
-        } catch (Exception ignored) {}
+        try { r.setVolume(radioVolume, radioVolume); } catch (Exception ignored) {}
     }
 
     // The radio's leak into her mic (the maintainer, 2026-12-05): its audio usage is a trial until the numbers decide
     // (Go's mic_level events: the mic's level, the radio on or off, by usage). Set by the launch's extras, e.g.
     //   adb shell am start -n live.nina.pocket/live.fsttm.app.MainActivity --es radio_usage voice_communication
-    // radio_usage: media (default), voice_communication or assistant; radio_duck: pause, or "" (down to 10 %).
+    // radio_usage: media (default), voice_communication or assistant.
     // The next station played takes it.
     String radioUsage() {
         String u = prefs.getString("radio_usage", "media");
@@ -616,7 +619,7 @@ public class MainActivity extends Activity implements Speaker, Device {
         if (i == null) return;
         SharedPreferences.Editor ed = prefs.edit();
         boolean any = false;
-        for (String k : new String[]{"radio_usage", "radio_duck"}) {
+        for (String k : new String[]{"radio_usage"}) {
             if (i.hasExtra(k)) { ed.putString(k, String.valueOf(i.getStringExtra(k))); any = true; Log.i(TAG, k + ": " + i.getStringExtra(k)); }
         }
         if (any) ed.commit();
