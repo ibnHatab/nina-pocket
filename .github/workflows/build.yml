@@ -77,6 +77,9 @@ jobs:
             { echo "KEYSTORE=$RUNNER_TEMP/throwaway.keystore"; echo "KEYSTORE_PASS=android"; echo "KEY_ALIAS=throwaway"; } >> "$GITHUB_ENV"
             echo "::warning::no KEYSTORE_B64 secret: signed with a throwaway key (uninstall the app before installing this build)"
           fi
+      # TODO(ci, PROTOTYPE s-5621d2ba): Nina's own sign-in client for her keyless setup, from a secret (its JSON):
+      #   env: NINA_SIGNIN_DESKTOP_JSON: ${{ secrets.NINA_SIGNIN_DESKTOP_JSON }}
+      #   run: printf '%s' "$NINA_SIGNIN_DESKTOP_JSON" > "$RUNNER_TEMP/signin.json" && echo "NINA_SIGNIN_JSON=$RUNNER_TEMP/signin.json" >> "$GITHUB_ENV"
       - name: build ${{ matrix.variant }}
         working-directory: nina-pocket
         run: ./build.sh ${{ matrix.variant }}

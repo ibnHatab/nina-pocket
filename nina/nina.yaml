@@ -14,21 +14,24 @@ dialogue: ~/nina/dialogue.yaml
 levels: {result: context, event: info, surprise: info, error: context}
 persona: ~/nina/nina.md
 voice: ~/nina/voice.md
+# her two Gemini keys (PROTOTYPE s-5621d2ba): her voice's (dialogue.yaml's key: ~/.config/fsttm/gemini.key) and her
+# tasks' (here: tasks, search, narration), each made by her setup in one of the person's own Google Cloud projects (their
+# quotas apart). A key missing: the other's is used (nina-live app/keys.go); both missing: her setup mode
 tasks:
   enabled: true
   provider: google
   model: gemini-3.8-flash
-  key: ~/.config/fsttm/gemini.key
+  key: ~/.config/fsttm/gemini-tasks.key
   fallback:
-    - {provider: google, model: gemini-3.5-flash, key: ~/.config/fsttm/gemini.key}
-    - {provider: google, model: gemini-3.5-flash-lite, key: ~/.config/fsttm/gemini.key}
-    - {provider: google, model: gemini-3.1-flash-lite, key: ~/.config/fsttm/gemini.key}
+    - {provider: google, model: gemini-3.5-flash, key: ~/.config/fsttm/gemini-tasks.key}
+    - {provider: google, model: gemini-3.5-flash-lite, key: ~/.config/fsttm/gemini-tasks.key}
+    - {provider: google, model: gemini-3.1-flash-lite, key: ~/.config/fsttm/gemini-tasks.key}
   max_turns: 10
   timeout: 5m
 search:
   enabled: true
   models: [gemini-3.8-flash]
-  key: ~/.config/fsttm/gemini.key
+  key: ~/.config/fsttm/gemini-tasks.key
   daily: 300
 music:
   languages: [english]
@@ -51,4 +54,4 @@ narration:
   enabled: true
   start_on: false
   provider: google
-  google_key: ~/.config/fsttm/gemini.key
+  google_key: ~/.config/fsttm/gemini-tasks.key

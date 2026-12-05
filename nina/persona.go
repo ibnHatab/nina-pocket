@@ -18,10 +18,11 @@ import (
 
 func init() {
 	fmobile.SetPersona(start)
-	// her keys, typed on the app's start page when missing (kept in its private files); the rest of her keys
-	// and her Google account: her guided setup (her settings page, the setup card)
-	fmobile.SetKeys(fmobile.Key{Name: "gemini", Label: "Gemini API key (Google AI Studio)", Path: ".config/fsttm/gemini.key"},
-		fmobile.Key{Name: "place", Label: "Her place for the weather: latitude, longitude (e.g. 48.85, 2.35)", Path: placeFile, Optional: true})
+	// her place, typed on the app's start page when missing (kept in its private files). Her keys are not typed (PROTOTYPE
+	// s-5621d2ba): with none she starts in her setup mode, and her guided setup (Google's sign-in, then her two Gemini keys
+	// made in the person's own projects) is what the app shows
+	fmobile.SetKeys(fmobile.Key{Name: "place", Label: "Her place for the weather: latitude, longitude (e.g. 48.85, 2.35)", Path: placeFile, Optional: true})
+	fmobile.SetSetupPanel("http://127.0.0.1:8770/nina/setup.html")
 	// her own screen: her face and the conversation (acasa's ha-ui www/nina, put in the app's files as
 	// nina-ui and served by her panel at /nina/), remote: her card alone, no Home Assistant beside it
 	fmobile.SetPanel("http://127.0.0.1:8770/nina/shell.html?remote&fps=20,8&lite&scale=0.7")
@@ -59,6 +60,7 @@ func start(ctx context.Context, files string) (*dialogue.Dialogue, error) {
 	if err != nil {
 		return nil, err
 	}
+	fmobile.SetupMode(a.SetupOnly) // no Gemini key yet: the app shows her setup's guide, not her face
 	if err := a.Start(ctx); err != nil {
 		return nil, err
 	}

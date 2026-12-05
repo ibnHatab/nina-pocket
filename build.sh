@@ -109,6 +109,15 @@ cp "$MOD/home.map.json" "$out/assets/catalog/world/home.map.json"   # an empty h
 cp "$MOD/android.yaml" "$out/assets/nina/dialogue.yaml"
 cp "$MOD/nina.yaml" "$out/assets/nina/nina.yaml"
 cp "$NINA/prompts/nina.md" "$NINA/prompts/voice.md" "$NINA/prompts/premises.md" "$out/assets/nina/" # premises.md: her premise-free defaults (the charter's slots)
+# Nina's own Google sign-in client (PROTOTYPE s-5621d2ba): a Desktop app client's JSON (an installed app's secret: not
+# truly secret, but never committed), read by her Google setup from ~/nina/ on the phone. NINA_SIGNIN_JSON: its file.
+# TODO(ci): a repository secret NINA_SIGNIN_DESKTOP_JSON (the file's content) written to $RUNNER_TEMP and passed here
+# as NINA_SIGNIN_JSON (build.yml); without it the APK has none, and her setup uses the person's own client (the old way)
+if [ -n "${NINA_SIGNIN_JSON:-}" ]; then
+  install -m 600 "$NINA_SIGNIN_JSON" "$out/assets/nina/nina-signin-desktop.json"
+else
+  echo "   (no NINA_SIGNIN_JSON: no Nina sign-in client in this APK; her setup asks for the person's own)"
+fi
 cp -rL "$ACASA/ha-ui/www/nina" "$out/assets/nina-ui"
 rm -f "$out/assets/nina-ui"/_test-* "$out/assets/nina-ui/parallax-test.html"
 # her plugins' cards (nina-live docs/design/plugin-cards.md): each plugin's plugin.yaml and web/, in plugins/<repo>/
