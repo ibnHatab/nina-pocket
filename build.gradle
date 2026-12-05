@@ -1,0 +1,177 @@
+// Nina Pocket's APK with the Android Gradle plugin. What the APK is made of (fsttm-live's bridge bound with Nina's
+// package by gomobile, her files) is prepared by build.sh --prepare into out/<variant>/ (the ninaPrepare<Variant> task
+// runs it before the build: -Pnina.prepare=false skips it); Gradle compiles the app's Java, packs, signs and aligns.
+//
+//   ./build.sh arm64                       (or: ./gradlew assembleArm64Release)  → out/nina-pocket-arm64.apk
+//
+// Flavors: arm32 (armeabi-v7a, Android 7.1+: the Fire 7, LineageOS 14.1, no Google services; minSdk 25, target 25),
+// arm64 (arm64-v8a, Android 8+; minSdk 26, target 34). versionCode: the commits on HEAD (VERSION_CODE overrides);
+// versionName 0.1.<code>-<variant>.
+// Signing (release): KEYSTORE / KEYSTORE_PASS / KEY_ALIAS from the environment (CI); else the release key in
+// ~/.config/nina/nina-pocket-release.jks with its .pass file, when there; else the SDK's debug key. The password is
+// read here, never put on a command line.
+plugins {
+    id 'com.android.application' version '8.13.2'
+}
+
+def variants = ['arm32': 'armeabi-v7a', 'arm64': 'arm64-v8a']
+
+def versionCodeFromGit = {
+    def env = System.getenv('VERSION_CODE')
+    if (env) return env as int
+    try {
+        return providers.exec { commandLine 'git', '-C', projectDir.path, 'rev-list', '--count', 'HEAD' }
+                .standardOutput.asText.get().trim() as int
+    } catch (Exception ignored) {
+        return 1
+    }
+}
+def code = versionCodeFromGit()
+
+// the release signing key: the environment's, else the owner's local one, else none (the debug key)
+def releaseKey = {
+    def ks = System.getenv('KEYSTORE')
+    def pass, alias
+    File store
+    if (ks) {
+        store = file(ks)
+        pass = System.getenv('KEYSTORE_PASS') ?: 'android'
+        alias = System.getenv('KEY_ALIAS')
+    } else {
+        def dir = new File(System.getProperty('user.home'), '.config/nina')
+        store = new File(dir, 'nina-pocket-release.jks')
+        def pf = new File(dir, 'nina-pocket-release.pass')
+        if (!store.isFile() || !pf.isFile()) return null
+        pass = pf.text.trim()
+        alias = 'nina-pocket'
+    }
+    if (!alias) { // apksigner's way: the keystore's only key
+        def k = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType())
+        store.withInputStream { k.load(it, pass.toCharArray()) }
+        alias = k.aliases().nextElement()
+    }
+    return [store: store, pass: pass, alias: alias]
+}()
+
+android {
+    namespace = 'live.nina.pocket'
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = 'live.nina.pocket'
+        versionCode = code
+        versionName = "0.1.$code"
+    }
+
+    flavorDimensions = ['abi']
+    productFlavors {
+        arm32 {
+            dimension = 'abi'
+            minSdk = 25
+            targetSdk = 25
+            versionNameSuffix = '-arm32'
+            ndk { abiFilters 'armeabi-v7a' }
+        }
+        arm64 {
+            dimension = 'abi'
+            minSdk = 26
+            targetSdk = 34
+            versionNameSuffix = '-arm64'
+            ndk { abiFilters 'arm64-v8a' }
+        }
+    }
+
+    sourceSets {
+        main {
+            manifest.srcFile 'AndroidManifest.xml'
+            java.srcDirs = ['src']
+            res.srcDirs = ['res']
+            assets.srcDirs = []
+            jniLibs.srcDirs = []
+        }
+        variants.each { v, abi ->
+            getByName(v) {
+                java.srcDirs = []
+                res.srcDirs = []
+                assets.srcDirs = ["out/$v/assets"]   // build.sh --prepare: catalog, nina, nina-ui, plugins (+ models, licenses)
+                jniLibs.srcDirs = ["out/$v/apk/lib"]  // libgojni.so (+ libonnxruntime.so)
+            }
+        }
+    }
+
+    signingConfigs {
+        // v2 and v3, as apksigner signed them (v1 is not needed from Android 7)
+        debug { enableV3Signing = true }
+        if (releaseKey) {
+            release {
+                storeFile = releaseKey.store
+                storePassword = releaseKey.pass
+                keyAlias = releaseKey.alias
+                keyPassword = releaseKey.pass
+                enableV3Signing = true
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled = false
+            debuggable = System.getenv('DEBUGGABLE') == '1'
+            signingConfig = releaseKey ? signingConfigs.release : signingConfigs.debug
+            vcsInfo { include = false }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_1_8
+        targetCompatibility = JavaVersion.VERSION_1_8
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true      // the manifest's extractNativeLibs="true": compressed, extracted on install
+            keepDebugSymbols += '**/*.so'  // as the legacy build shipped them (stripping libgojni.so saves ~11 MB: not tried yet)
+        }
+    }
+
+    androidResources {
+        // every file of her catalog and face (the default pattern drops dot files and folders starting with "_")
+        ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:!CVS:!thumbs.db:!picasa.ini:!*~'
+    }
+
+    lint {
+        checkReleaseBuilds = false // arm32's targetSdk 25 is lint's "expired target": that device is the reason for it
+    }
+
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+}
+
+base { archivesName = 'nina-pocket' }
+
+tasks.withType(JavaCompile).configureEach { options.compilerArgs += ['-Xlint:-options'] }
+
+variants.each { v, abi ->
+    def V = v.capitalize()
+    def prepare = tasks.register("ninaPrepare$V", Exec) {
+        group = 'nina'
+        description = "build.sh $v --prepare: the gomobile bridge and her files in out/$v/"
+        workingDir = projectDir
+        commandLine 'bash', "${projectDir}/build.sh", v, '--prepare'
+        onlyIf { (findProperty('nina.prepare') ?: 'true') != 'false' }
+    }
+    dependencies.add("${v}Implementation", files("out/$v/classes.jar").builtBy(prepare)) // the bridge's Java side
+    tasks.matching { it.name ==~ /(pre|merge)${V}(Release|Debug)(Build|Assets|JniLibFolders|NativeLibs)/ }.configureEach {
+        dependsOn prepare
+    }
+    // out/nina-pocket-<variant>.apk: the name the README, CI and Obtainium's filter know
+    def copy = tasks.register("ninaApk$V", Copy) {
+        group = 'nina'
+        from layout.buildDirectory.file("outputs/apk/$v/release/nina-pocket-$v-release.apk")
+        into 'out'
+        rename { "nina-pocket-${v}.apk" }
+    }
+    tasks.matching { it.name == "assemble${V}Release" }.configureEach { finalizedBy copy }
+}

@@ -1,31 +1,56 @@
 #!/usr/bin/env bash
-# Nina Pocket's APK, without Android Studio or Gradle: gomobile bind (fsttm-live's bridge + Nina's
-# package), then the SDK's build tools (aapt2, javac, d8, zipalign, apksigner).
+# Nina Pocket's APK: gomobile bind (fsttm-live's bridge + Nina's package) and her files prepared here, then Gradle
+# (build.gradle: the Android Gradle plugin, the wrapper in gradle/) builds, signs and aligns the APK.
 #
-#   ./build.sh [arm32|arm64] [--install]     → out/nina-pocket-<variant>.apk
+#   ./build.sh [arm32|arm64] [--install] [--legacy] [--prepare]     → out/nina-pocket-<variant>.apk
 #
 # arm32: 32-bit ARM, Android 7.1+ (the Fire 7, LineageOS 14.1): minSdk 25, targetSdk 25.
 # arm64: 64-bit ARM, Android 8+ (newer phones): minSdk 26, targetSdk 34.
+# --prepare: only what the APK is made of, in out/<variant>/ (Gradle's ninaPrepare<Variant> task runs this: the
+#   bridge's classes.jar and libraries, her assets).
+# --legacy: the build without Gradle (the SDK's aapt2, javac, d8, zipalign, apksigner), kept until the Gradle build
+#   is proven.
 #
 # The checkouts beside this one (REPO_ROOT, default ..): fsttm-live (the bridge, pkg/mobile),
 # nina-live (Nina: prompts/, catalog/), nina-google-plugin, acasa (her face: ha-ui/www/nina), Nina's package: nina/ here,
 # perotheia-packages/metis-lang (libmetis_rt; metisc when the catalog's image is not built).
-# Env: ANDROID_HOME (~/Android/Sdk), ANDROID_NDK_HOME (its newest ndk), KEYSTORE / KEYSTORE_PASS /
-# KEY_ALIAS (default the SDK's debug key), VERSION_CODE (default the commits on HEAD), DEBUGGABLE=1 (a developer's
-# own build: run-as, the WebView's inspector; never a release).
+# Env: ANDROID_HOME (~/Android/Sdk), ANDROID_NDK_HOME (its newest ndk), JAVA_HOME (Gradle's JDK 17+; default Android
+# Studio's /opt/android-studio/jbr when there), KEYSTORE / KEYSTORE_PASS / KEY_ALIAS (Gradle: else
+# ~/.config/nina/nina-pocket-release.{jks,pass} when there, else the SDK's debug key; --legacy: else the debug key),
+# VERSION_CODE (default the commits on HEAD), DEBUGGABLE=1 (a developer's own build: run-as, the WebView's inspector;
+# never a release), NINA_SIGNIN_JSON (Nina's Desktop sign-in client's JSON, put in the APK).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-variant=${1:-arm32}; [ "${1:-}" ] && shift
-install=; [ "${1:-}" = --install ] && install=1
+variant=arm32 install= mode=gradle
+for a in "$@"; do
+  case "$a" in
+    arm32|arm64) variant=$a ;;
+    --install) install=1 ;;
+    --legacy) mode=legacy ;;
+    --prepare) mode=prepare ;;
+    *) echo "usage: ./build.sh [arm32|arm64] [--install] [--legacy] [--prepare]" >&2; exit 2 ;;
+  esac
+done
 case "$variant" in
   arm32) GOTARGET=android/arm   API=25 MIN=25 TARGET=25 ABI=armeabi-v7a CLANG=armv7a-linux-androideabi25 ;;
   arm64) GOTARGET=android/arm64 API=26 MIN=26 TARGET=34 ABI=arm64-v8a   CLANG=aarch64-linux-android26 ;;
-  *) echo "variant: arm32 or arm64" >&2; exit 2 ;;
 esac
 REPO_ROOT="${REPO_ROOT:-$(cd "$here/.." && pwd)}"
 FSTTM="$REPO_ROOT/fsttm-live" NINA="$REPO_ROOT/nina-live" ACASA="$REPO_ROOT/acasa"
 METIS_LANG_DIR="${METIS_LANG_DIR:-$REPO_ROOT/perotheia-packages/metis-lang}"
+export REPO_ROOT METIS_LANG_DIR
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
+
+# gradle: the wrapper builds; its ninaPrepare<Variant> task runs this script again with --prepare (below)
+if [ "$mode" = gradle ]; then
+  if [ ! -x "${JAVA_HOME:-/nonexistent}/bin/java" ] && [ -x /opt/android-studio/jbr/bin/java ]; then export JAVA_HOME=/opt/android-studio/jbr; fi
+  V=$(echo "${variant:0:1}" | tr a-z A-Z)${variant:1}
+  (cd "$here" && ./gradlew --console=plain -q "assemble${V}Release")   # → out/nina-pocket-<variant>.apk (ninaApk<Variant>)
+  ls -la "$here/out/nina-pocket-$variant.apk"
+  if [ -n "$install" ]; then adb install -r "$here/out/nina-pocket-$variant.apk"; fi
+  exit 0
+fi
+
 export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)}"
 TC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
 BT=$(ls -d "$ANDROID_HOME"/build-tools/* | grep -v rc | sort -V | tail -1)
@@ -34,6 +59,8 @@ out="$here/out/$variant"; rm -rf "$out"; mkdir -p "$out/classes" "$out/apk/lib/$
 cache="$here/out/cache/$variant"; mkdir -p "$cache"
 gomobile=$(command -v gomobile || echo "$HOME/go/bin/gomobile")
 
+# prepare: the bridge (out/<variant>/classes.jar, apk/lib/<ABI>/) and her files (out/<variant>/assets/)
+prepare() {
 echo "== libmetis_rt ($ABI)"
 rt="$METIS_LANG_DIR/runtime"
 "$TC/$CLANG-clang++" -std=c++17 -O2 -fPIC -I"$rt/include" -I"$rt/c" -c "$rt/c/metis_rt.cpp" -o "$cache/metis_rt.o"
@@ -131,10 +158,16 @@ done
 # is installed (nina/android.go reads the installed one first)
 mkdir -p "$out/assets/plugins/nina-android" && cp -r "$here/plugin/plugin.yaml" "$here/plugin/intents.json" "$here/plugin/web" "$out/assets/plugins/nina-android/"
 
+}
+
+# legacy_apk: the APK without Gradle (aapt2, javac, d8, zipalign, apksigner)
+legacy_apk() {
 echo "== resources and manifest (aapt2)"
 VERSION_CODE="${VERSION_CODE:-$(git -C "$here" rev-list --count HEAD 2>/dev/null || echo 1)}"
 "$BT/aapt2" compile --dir "$here/res" -o "$out/res.zip"
-"$BT/aapt2" link ${DEBUGGABLE:+--debug-mode} --manifest "$here/AndroidManifest.xml" -I "$JAR" -R "$out/res.zip" -A "$out/assets" --auto-add-overlay \
+# the manifest has no package attribute (Gradle's namespace and applicationId give it): aapt2 needs one
+sed 's|<manifest |<manifest package="live.nina.pocket" |' "$here/AndroidManifest.xml" > "$out/AndroidManifest.xml"
+"$BT/aapt2" link ${DEBUGGABLE:+--debug-mode} --manifest "$out/AndroidManifest.xml" -I "$JAR" -R "$out/res.zip" -A "$out/assets" --auto-add-overlay \
   --min-sdk-version $MIN --target-sdk-version $TARGET --version-code "$VERSION_CODE" \
   --version-name "0.1.$VERSION_CODE-$variant" -o "$out/base.apk"
 
@@ -147,8 +180,13 @@ echo "== apk (zip, zipalign, apksigner)"
 cp "$out/base.apk" "$out/unsigned.apk"
 (cd "$out/apk" && zip -q -r "$out/unsigned.apk" classes.dex lib)
 "$BT/zipalign" -f -P 16 4 "$out/unsigned.apk" "$out/aligned.apk"   # -P 16: native libraries on 16 KB pages
-"$BT/apksigner" sign --ks "${KEYSTORE:-$HOME/.android/debug.keystore}" --ks-pass "pass:${KEYSTORE_PASS:-android}" \
+export KEYSTORE_PASS="${KEYSTORE_PASS:-android}"   # read by apksigner from the environment, never on its command line
+"$BT/apksigner" sign --ks "${KEYSTORE:-$HOME/.android/debug.keystore}" --ks-pass env:KEYSTORE_PASS \
   ${KEY_ALIAS:+--ks-key-alias "$KEY_ALIAS"} --out "$here/out/nina-pocket-$variant.apk" "$out/aligned.apk"
 ls -la "$here/out/nina-pocket-$variant.apk"
+}
 
+prepare
+[ "$mode" = prepare ] && exit 0
+legacy_apk
 if [ -n "$install" ]; then adb install -r "$here/out/nina-pocket-$variant.apk"; fi

@@ -32,17 +32,28 @@ installing on certified devices once Google enforces it (2027 outside the first 
 
 ## Build
 
-No Android Studio or Gradle: the SDK's build tools, the NDK and gomobile.
+Gradle (the wrapper in `gradle/`, the Android Gradle plugin 8.13, JDK 17+: Android Studio's `jbr` is used when
+`JAVA_HOME` is not set), the NDK and gomobile.
 
     ./build.sh arm32            # or arm64; --install puts it on the adb device
     # → out/nina-pocket-<variant>.apk
 
+`build.sh` runs `./gradlew assemble<Variant>Release`; Gradle's `ninaPrepare<Variant>` task first runs
+`build.sh <variant> --prepare`, which binds the Go side with gomobile (fsttm-live's `pkg/mobile` and this repo's
+`nina/`) and gathers her files (catalog, image, prompts, face, plugins, the ONNX runtime and models) into
+`out/<variant>/`; Gradle compiles the Java, packs, signs and copies the APK to `out/`. Android Studio opens this
+directory as the project (`./gradlew assembleArm64Release -Pnina.prepare=false` reuses what was prepared).
+`./build.sh <variant> --legacy` is the old build without Gradle (aapt2, javac, d8, zipalign, apksigner), kept until
+the Gradle build is proven.
+
 The repos beside this one: `fsttm-live`, `nina-live`, `acasa`, `perotheia-packages/metis-lang` (REPO_ROOT).
 CI (`.github/workflows/build.yml`) builds both variants from them; refs are inputs of a manual run.
 Signing: `scripts/make-signing-key.sh` (once, by the owner) makes the release key in `~/.config/nina/` and
-sets the CI secrets `KEYSTORE_B64`, `KEYSTORE_PASS`, `KEY_ALIAS`; without them a branch build signs with a
-throwaway key. A release: push a tag `v*` (e.g. `git tag v0.1.0 && git push --tags`): both APKs are built,
-signed with the release key, and attached to a GitHub release.
+sets the CI secrets `KEYSTORE_B64`, `KEYSTORE_PASS`, `KEY_ALIAS`; Gradle signs with `KEYSTORE`/`KEYSTORE_PASS`/
+`KEY_ALIAS` from the environment, else with `~/.config/nina/nina-pocket-release.jks` and its `.pass` when they are
+there, else with the SDK's debug key; without the secrets a branch build in CI signs with a throwaway key. A
+release: push a tag `v*` (e.g. `git tag v0.1.0 && git push --tags`): both APKs are built, signed with the release
+key, and attached to a GitHub release.
 ## Measured (Fire 7 2017 "austin", LineageOS 14.1, MT8127, armeabi-v7a, 1 GB; 2026-11-27)
 
 Nina's dialogue running (Gemini Live, pi on Gemini Flash), turns spoken from Pascal's speakers (Paradee):
