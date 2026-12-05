@@ -9,7 +9,7 @@
 # --prepare: only what the APK is made of, in out/<variant>/ (Gradle's ninaPrepare<Variant> task runs this: the
 #   bridge's classes.jar and libraries, her assets).
 # --legacy: the build without Gradle (the SDK's aapt2, javac, d8, zipalign, apksigner), kept until the Gradle build
-#   is proven.
+#   is proven; it has no Google Play services sign-in (src-noplay/).
 #
 # The checkouts beside this one (REPO_ROOT, default ..): fsttm-live (the bridge, pkg/mobile),
 # nina-live (Nina: prompts/, catalog/), nina-google-plugin, acasa (her face: ha-ui/www/nina), Nina's package: nina/ here,
@@ -173,7 +173,7 @@ sed 's|<manifest |<manifest package="live.nina.pocket" |' "$here/AndroidManifest
 
 echo "== java (javac, d8)"
 javac -nowarn -Xlint:-options -source 8 -target 8 -bootclasspath "$JAR" -cp "$out/classes.jar" -d "$out/classes" \
-  $(find "$here/src" -name '*.java')
+  $(find "$here/src" "$here/src-noplay" -name '*.java')   # src-noplay: no Google Play services here
 "$BT/d8" --min-api $MIN --lib "$JAR" --output "$out/apk" $(find "$out/classes" -name '*.class') "$out/classes.jar"
 
 echo "== apk (zip, zipalign, apksigner)"

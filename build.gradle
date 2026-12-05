@@ -89,9 +89,12 @@ android {
             assets.srcDirs = []
             jniLibs.srcDirs = []
         }
+        // PlayAuth: Google's sign-in through Google Play services in arm64 (src-play/), none in arm32 (src-noplay/: the
+        // Fire has no Google services); the Go side asks the app whether it is there (google.available)
+        arm32 { java.srcDirs = ['src-noplay'] }
+        arm64 { java.srcDirs = ['src-play'] }
         variants.each { v, abi ->
             getByName(v) {
-                java.srcDirs = []
                 res.srcDirs = []
                 assets.srcDirs = ["out/$v/assets"]   // build.sh --prepare: catalog, nina, nina-ui, plugins (+ models, licenses)
                 jniLibs.srcDirs = ["out/$v/apk/lib"]  // libgojni.so (+ libonnxruntime.so)
@@ -150,6 +153,10 @@ android {
 }
 
 base { archivesName = 'nina-pocket' }
+
+dependencies {
+    arm64Implementation 'com.google.android.gms:play-services-auth:22.0.0' // AuthorizationClient (PlayAuth, src-play/)
+}
 
 tasks.withType(JavaCompile).configureEach { options.compilerArgs += ['-Xlint:-options'] }
 

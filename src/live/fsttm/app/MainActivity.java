@@ -38,6 +38,7 @@ public class MainActivity extends Activity implements Speaker, Device {
     android.speech.tts.TextToSpeech tts; boolean ttsReady; // the device's own voice: her setup's narration (no Gemini key yet)
     SharedPreferences prefs; // the person's mic and voice switches (her card's buttons), kept across restarts
     volatile boolean micOn = true, voiceOn = true;
+    PlayAuth play; // Google's sign-in through Google Play services (arm64: src-play/; arm32 and --legacy: none, src-noplay/)
 
     /** Her card's mic and voice buttons, in the page as window.NinaApp. */
     public class NinaApp {
@@ -119,6 +120,7 @@ public class MainActivity extends Activity implements Speaker, Device {
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
         web.getSettings().setMediaPlaybackRequiresUserGesture(false);
+        play = new PlayAuth(this);
         prefs = getSharedPreferences("switches", MODE_PRIVATE);
         micOn = prefs.getBoolean("mic", true);
         voiceOn = prefs.getBoolean("voice", true);
@@ -246,6 +248,10 @@ public class MainActivity extends Activity implements Speaker, Device {
         if (r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED) startMic();
     }
 
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        if (!play.onActivityResult(request, result, data)) super.onActivityResult(request, result, data);
+    }
+
     @Override protected void onPause() {
         super.onPause();
         listening = false; // the mic is off whenever she is not in front
@@ -369,6 +375,10 @@ public class MainActivity extends Activity implements Speaker, Device {
                             .putExtra(AlarmClock.EXTRA_SKIP_UI, true);
                     return launch(i, "timer set");
                 }
+                case "google.available": // Google's sign-in on the device (PlayAuth): there, an access token, a stale one forgotten
+                case "google.authorize":
+                case "google.clear":
+                    return play.act(kind, a);
                 case "alarms.show":
                     return launch(new Intent(AlarmClock.ACTION_SHOW_ALARMS), "shown");
                 case "app.restart": { // her setup wrote what she reads at her start: the app starts again (Restarter, from the front)
