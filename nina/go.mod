@@ -2,21 +2,26 @@ module github.com/ibnHatab/nina-pocket/nina
 
 go 1.26.0
 
-// the checkouts beside nina-pocket (build.sh's REPO_ROOT; the CI clones them there): Nina, the bridge, her Google and Home Assistant plugins
+// the bind module (bind.go): the checkouts beside nina-pocket (build.sh's REPO_ROOT; the CI clones them there): Nina, the bridge, her Google and Home Assistant plugins
 replace (
 	github.com/nina-ai-dev/fsttm-live => ../../fsttm-live
 	github.com/nina-ai-dev/nina-google-plugin => ../../nina-google-plugin
 	github.com/nina-ai-dev/nina-ha-plugin => ../../nina-ha-plugin
 	github.com/nina-ai-dev/nina-live => ../../nina-live
+	github.com/nina-ai-dev/nina-live/mobile => ../../nina-live/mobile // Nina's package in the app (its own module there)
 )
 
 require (
-	github.com/metis-lang-dev/metis-runtime v0.0.0-20261204204310-4be0fa9e3ea5
-	github.com/nina-ai-dev/fsttm-live v0.0.0
-	github.com/nina-ai-dev/nina-google-plugin v0.5.1-0.20261204213809-58a96b723394
-	github.com/nina-ai-dev/nina-ha-plugin v0.0.0
-	github.com/nina-ai-dev/nina-live v0.5.1
-	github.com/sky-valley/pi v1.6.32
+	github.com/nina-ai-dev/fsttm-live v0.0.0-20261205213255-f89eccab0730
+	github.com/nina-ai-dev/nina-live/mobile v0.0.0-20261205215517-c5bc99b95363
+)
+
+require (
+	github.com/metis-lang-dev/metis-runtime v0.0.0-20261204204310-4be0fa9e3ea5 // indirect
+	github.com/nina-ai-dev/nina-google-plugin v0.6.1-0.20261205213314-6bb5fe0ea9f5 // indirect
+	github.com/nina-ai-dev/nina-ha-plugin v0.4.2-0.20261205213316-11a06c9ac49c // indirect
+	github.com/nina-ai-dev/nina-live v0.5.6-0.20261205215517-c5bc99b95363 // indirect
+	github.com/sky-valley/pi v1.6.32 // indirect
 )
 
 require (
@@ -64,4 +69,4 @@ require (
 	modernc.org/sqlite v1.63.0 // indirect
 )
 
-replace github.com/ggerganov/whisper.cpp/bindings/go => ./whisper-stub
+replace github.com/ggerganov/whisper.cpp/bindings/go => ../../nina-live/mobile/whisper-stub // fsttm-live's local transcriber: not on a phone

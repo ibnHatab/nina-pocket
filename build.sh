@@ -1,31 +1,57 @@
 #!/usr/bin/env bash
-# Nina Pocket's APK, without Android Studio or Gradle: gomobile bind (fsttm-live's bridge + Nina's
-# package), then the SDK's build tools (aapt2, javac, d8, zipalign, apksigner).
+# Nina Pocket's APK: gomobile bind (fsttm-live's bridge + Nina's package) and her files prepared here, then Gradle
+# (build.gradle: the Android Gradle plugin, the wrapper in gradle/) builds, signs and aligns the APK.
 #
-#   ./build.sh [arm32|arm64] [--install]     → out/nina-pocket-<variant>.apk
+#   ./build.sh [arm32|arm64] [--install] [--legacy] [--prepare]     → out/nina-pocket-<variant>.apk
 #
 # arm32: 32-bit ARM, Android 7.1+ (the Fire 7, LineageOS 14.1): minSdk 25, targetSdk 25.
 # arm64: 64-bit ARM, Android 8+ (newer phones): minSdk 26, targetSdk 34.
+# --prepare: only what the APK is made of, in out/<variant>/ (Gradle's ninaPrepare<Variant> task runs this: the
+#   bridge's classes.jar and libraries, her assets).
+# --legacy: the build without Gradle (the SDK's aapt2, javac, d8, zipalign, apksigner), kept until the Gradle build
+#   is proven; it has no Google Play services sign-in (src-noplay/).
 #
 # The checkouts beside this one (REPO_ROOT, default ..): fsttm-live (the bridge, pkg/mobile),
-# nina-live (Nina: prompts/, catalog/), nina-google-plugin, acasa (her face: ha-ui/www/nina), Nina's package: nina/ here,
+# nina-live (Nina: prompts/, catalog/, and her package in the app: mobile/, its own module), nina-google-plugin,
+# nina-ha-plugin, acasa (her face: ha-ui/www/nina); nina/ here is only the bind module (bind.go: what is bound),
 # perotheia-packages/metis-lang (libmetis_rt; metisc when the catalog's image is not built).
-# Env: ANDROID_HOME (~/Android/Sdk), ANDROID_NDK_HOME (its newest ndk), KEYSTORE / KEYSTORE_PASS /
-# KEY_ALIAS (default the SDK's debug key), VERSION_CODE (default the commits on HEAD), DEBUGGABLE=1 (a developer's
-# own build: run-as, the WebView's inspector; never a release).
+# Env: ANDROID_HOME (~/Android/Sdk), ANDROID_NDK_HOME (its newest ndk), JAVA_HOME (Gradle's JDK 17+; default Android
+# Studio's /opt/android-studio/jbr when there), KEYSTORE / KEYSTORE_PASS / KEY_ALIAS (Gradle: else
+# ~/.config/nina/nina-pocket-release.{jks,pass} when there, else the SDK's debug key; --legacy: else the debug key),
+# VERSION_CODE (default the commits on HEAD), DEBUGGABLE=1 (a developer's own build: run-as, the WebView's inspector;
+# never a release), NINA_SIGNIN_JSON (Nina's Desktop sign-in client's JSON, put in the APK).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-variant=${1:-arm32}; [ "${1:-}" ] && shift
-install=; [ "${1:-}" = --install ] && install=1
+variant=arm32 install= mode=gradle
+for a in "$@"; do
+  case "$a" in
+    arm32|arm64) variant=$a ;;
+    --install) install=1 ;;
+    --legacy) mode=legacy ;;
+    --prepare) mode=prepare ;;
+    *) echo "usage: ./build.sh [arm32|arm64] [--install] [--legacy] [--prepare]" >&2; exit 2 ;;
+  esac
+done
 case "$variant" in
   arm32) GOTARGET=android/arm   API=25 MIN=25 TARGET=25 ABI=armeabi-v7a CLANG=armv7a-linux-androideabi25 ;;
   arm64) GOTARGET=android/arm64 API=26 MIN=26 TARGET=34 ABI=arm64-v8a   CLANG=aarch64-linux-android26 ;;
-  *) echo "variant: arm32 or arm64" >&2; exit 2 ;;
 esac
 REPO_ROOT="${REPO_ROOT:-$(cd "$here/.." && pwd)}"
 FSTTM="$REPO_ROOT/fsttm-live" NINA="$REPO_ROOT/nina-live" ACASA="$REPO_ROOT/acasa"
 METIS_LANG_DIR="${METIS_LANG_DIR:-$REPO_ROOT/perotheia-packages/metis-lang}"
+export REPO_ROOT METIS_LANG_DIR
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
+
+# gradle: the wrapper builds; its ninaPrepare<Variant> task runs this script again with --prepare (below)
+if [ "$mode" = gradle ]; then
+  if [ ! -x "${JAVA_HOME:-/nonexistent}/bin/java" ] && [ -x /opt/android-studio/jbr/bin/java ]; then export JAVA_HOME=/opt/android-studio/jbr; fi
+  V=$(echo "${variant:0:1}" | tr a-z A-Z)${variant:1}
+  (cd "$here" && ./gradlew --console=plain -q "assemble${V}Release")   # → out/nina-pocket-<variant>.apk (ninaApk<Variant>)
+  ls -la "$here/out/nina-pocket-$variant.apk"
+  if [ -n "$install" ]; then adb install -r "$here/out/nina-pocket-$variant.apk"; fi
+  exit 0
+fi
+
 export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)}"
 TC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
 BT=$(ls -d "$ANDROID_HOME"/build-tools/* | grep -v rc | sort -V | tail -1)
@@ -34,6 +60,8 @@ out="$here/out/$variant"; rm -rf "$out"; mkdir -p "$out/classes" "$out/apk/lib/$
 cache="$here/out/cache/$variant"; mkdir -p "$cache"
 gomobile=$(command -v gomobile || echo "$HOME/go/bin/gomobile")
 
+# prepare: the bridge (out/<variant>/classes.jar, apk/lib/<ABI>/) and her files (out/<variant>/assets/)
+prepare() {
 echo "== libmetis_rt ($ABI)"
 rt="$METIS_LANG_DIR/runtime"
 "$TC/$CLANG-clang++" -std=c++17 -O2 -fPIC -I"$rt/include" -I"$rt/c" -c "$rt/c/metis_rt.cpp" -o "$cache/metis_rt.o"
@@ -44,7 +72,8 @@ rt="$METIS_LANG_DIR/runtime"
 export CGO_CFLAGS="-I$rt/c" CGO_LDFLAGS="-L$cache -lmetis_rt -lc++_static -lc++abi -lm -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384"
 
 echo "== gomobile bind ($GOTARGET, API $API)"
-# Nina's package is this repo's nina/ (its own module: it requires nina-live, fsttm-live, nina-google-plugin and nina-ha-plugin, whose
+# Nina's package is nina-live's mobile/ (its own module: one package, the app's and nina-local's), bound from this repo's
+# nina/ (the bind module: it requires nina-live/mobile, fsttm-live, nina-google-plugin and nina-ha-plugin, whose
 # checkouts sit beside this one; go.mod replaces them by ../../<repo>). gomobile reads go.mod's replaces, not a
 # go.work; a REPO_ROOT elsewhere gets its own for the build only (go.mod and go.sum restored on exit)
 export GOWORK=off GOTOOLCHAIN="${GOTOOLCHAIN_BIND:-go1.26.11}"
@@ -55,10 +84,11 @@ done
 cp "$MOD/go.mod" "$cache/go.mod.keep"; cp "$MOD/go.sum" "$cache/go.sum.keep"
 trap 'cp "$cache/go.mod.keep" "$MOD/go.mod"; cp "$cache/go.sum.keep" "$MOD/go.sum"' EXIT
 (cd "$MOD" && go mod edit -replace "github.com/nina-ai-dev/fsttm-live=$FSTTM" -replace "github.com/nina-ai-dev/nina-live=$NINA" \
+   -replace "github.com/nina-ai-dev/nina-live/mobile=$NINA/mobile" -replace "github.com/ggerganov/whisper.cpp/bindings/go=$NINA/mobile/whisper-stub" \
    -replace "github.com/nina-ai-dev/nina-google-plugin=$REPO_ROOT/nina-google-plugin" \
    -replace "github.com/nina-ai-dev/nina-ha-plugin=$REPO_ROOT/nina-ha-plugin" && go mod tidy > /dev/null 2>&1 || true)
 (cd "$MOD" && PATH="$HOME/go/bin:$PATH" "$gomobile" bind -target=$GOTARGET -androidapi $API -javapkg live.fsttm \
-  -o "$out/bridge.aar" github.com/nina-ai-dev/fsttm-live/pkg/mobile github.com/ibnHatab/nina-pocket/nina)
+  -o "$out/bridge.aar" github.com/nina-ai-dev/fsttm-live/pkg/mobile github.com/nina-ai-dev/nina-live/mobile)
 (cd "$out" && unzip -q -o bridge.aar classes.jar "jni/$ABI/*" && cp jni/$ABI/*.so "apk/lib/$ABI/")
 # the wake word (arm64 only; the user, 2026-11-30: no reason for it on older 32-bit devices): openWakeWord's models
 # and Microsoft's ONNX runtime for Android (the AAR from Maven Central, checked against its sha1; cached)
@@ -105,10 +135,19 @@ fi
 for old in "$NINA"/catalog/domains/build/home.image.v-*; do [ "$old" = "$NINA/catalog/domains/build/home.image.$gold" ] || rm -rf "$old"; done
 cp -rL "$NINA/catalog" "$out/assets/catalog"                    # -L: catalog/domains may be a link (the narratives' devices)
 rm -rf "$out/assets/catalog/tests" "$out/assets/catalog/deploy"
-cp "$MOD/home.map.json" "$out/assets/catalog/world/home.map.json"   # an empty house: no rooms, no devices (app.NoDevice)
-cp "$MOD/android.yaml" "$out/assets/nina/dialogue.yaml"
-cp "$MOD/nina.yaml" "$out/assets/nina/nina.yaml"
+cp "$NINA/mobile/home.map.json" "$out/assets/catalog/world/home.map.json"   # an empty house: no rooms, no devices (app.NoDevice)
+cp "$NINA/mobile/android.yaml" "$out/assets/nina/dialogue.yaml"
+cp "$NINA/mobile/nina.yaml" "$out/assets/nina/nina.yaml"
 cp "$NINA/prompts/nina.md" "$NINA/prompts/voice.md" "$NINA/prompts/premises.md" "$out/assets/nina/" # premises.md: her premise-free defaults (the charter's slots)
+# Nina's own Google sign-in client (PROTOTYPE s-5621d2ba): a Desktop app client's JSON (an installed app's secret: not
+# truly secret, but never committed), read by her Google setup from ~/nina/ on the phone. NINA_SIGNIN_JSON: its file.
+# TODO(ci): a repository secret NINA_SIGNIN_DESKTOP_JSON (the file's content) written to $RUNNER_TEMP and passed here
+# as NINA_SIGNIN_JSON (build.yml); without it the APK has none, and her setup uses the person's own client (the old way)
+if [ -n "${NINA_SIGNIN_JSON:-}" ]; then
+  install -m 600 "$NINA_SIGNIN_JSON" "$out/assets/nina/nina-signin-desktop.json"
+else
+  echo "   (no NINA_SIGNIN_JSON: no Nina sign-in client in this APK; her setup asks for the person's own)"
+fi
 cp -rL "$ACASA/ha-ui/www/nina" "$out/assets/nina-ui"
 rm -f "$out/assets/nina-ui"/_test-* "$out/assets/nina-ui/parallax-test.html"
 # her plugins' cards (nina-live docs/design/plugin-cards.md): each plugin's plugin.yaml and web/, in plugins/<repo>/
@@ -119,27 +158,38 @@ for p in nina-google-plugin nina-ha-plugin; do
   [ -d "$REPO_ROOT/$p/web" ] && cp -r "$REPO_ROOT/$p/web" "$out/assets/plugins/$p/"
 done
 # the app's own plugin, nina-android: its data part (plugin/: the intent table), the copy used until the marketplace's
-# is installed (nina/android.go reads the installed one first)
+# is installed (nina-live mobile/android.go reads the installed one first)
 mkdir -p "$out/assets/plugins/nina-android" && cp -r "$here/plugin/plugin.yaml" "$here/plugin/intents.json" "$here/plugin/web" "$out/assets/plugins/nina-android/"
 
+}
+
+# legacy_apk: the APK without Gradle (aapt2, javac, d8, zipalign, apksigner)
+legacy_apk() {
 echo "== resources and manifest (aapt2)"
 VERSION_CODE="${VERSION_CODE:-$(git -C "$here" rev-list --count HEAD 2>/dev/null || echo 1)}"
 "$BT/aapt2" compile --dir "$here/res" -o "$out/res.zip"
-"$BT/aapt2" link ${DEBUGGABLE:+--debug-mode} --manifest "$here/AndroidManifest.xml" -I "$JAR" -R "$out/res.zip" -A "$out/assets" --auto-add-overlay \
+# the manifest has no package attribute (Gradle's namespace and applicationId give it): aapt2 needs one
+sed 's|<manifest |<manifest package="live.nina.pocket" |' "$here/AndroidManifest.xml" > "$out/AndroidManifest.xml"
+"$BT/aapt2" link ${DEBUGGABLE:+--debug-mode} --manifest "$out/AndroidManifest.xml" -I "$JAR" -R "$out/res.zip" -A "$out/assets" --auto-add-overlay \
   --min-sdk-version $MIN --target-sdk-version $TARGET --version-code "$VERSION_CODE" \
   --version-name "0.1.$VERSION_CODE-$variant" -o "$out/base.apk"
 
 echo "== java (javac, d8)"
 javac -nowarn -Xlint:-options -source 8 -target 8 -bootclasspath "$JAR" -cp "$out/classes.jar" -d "$out/classes" \
-  $(find "$here/src" -name '*.java')
+  $(find "$here/src" "$here/src-noplay" -name '*.java')   # src-noplay: no Google Play services here
 "$BT/d8" --min-api $MIN --lib "$JAR" --output "$out/apk" $(find "$out/classes" -name '*.class') "$out/classes.jar"
 
 echo "== apk (zip, zipalign, apksigner)"
 cp "$out/base.apk" "$out/unsigned.apk"
 (cd "$out/apk" && zip -q -r "$out/unsigned.apk" classes.dex lib)
 "$BT/zipalign" -f -P 16 4 "$out/unsigned.apk" "$out/aligned.apk"   # -P 16: native libraries on 16 KB pages
-"$BT/apksigner" sign --ks "${KEYSTORE:-$HOME/.android/debug.keystore}" --ks-pass "pass:${KEYSTORE_PASS:-android}" \
+export KEYSTORE_PASS="${KEYSTORE_PASS:-android}"   # read by apksigner from the environment, never on its command line
+"$BT/apksigner" sign --ks "${KEYSTORE:-$HOME/.android/debug.keystore}" --ks-pass env:KEYSTORE_PASS \
   ${KEY_ALIAS:+--ks-key-alias "$KEY_ALIAS"} --out "$here/out/nina-pocket-$variant.apk" "$out/aligned.apk"
 ls -la "$here/out/nina-pocket-$variant.apk"
+}
 
+prepare
+[ "$mode" = prepare ] && exit 0
+legacy_apk
 if [ -n "$install" ]; then adb install -r "$here/out/nina-pocket-$variant.apk"; fi

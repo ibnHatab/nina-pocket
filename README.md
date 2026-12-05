@@ -11,7 +11,8 @@ through the Clock app). No wake word: she listens while she is in front.
 | `arm64` | arm64-v8a | 8+ (minSdk 26, target 34) | newer phones |
 
 The app knows no persona: fsttm-live's `pkg/mobile` is the bridge (the mic in, her voice out, the device's
-actions, the start page with her keys), this repo's `nina/` (its own Go module, requiring nina-live, fsttm-live and nina-google-plugin) registers Nina into it. Her files (the
+actions, the start page with her keys), nina-live's `mobile/` (Nina's package in the app, its own Go module there; this repo's `nina/` is only the bind module
+that requires it) registers Nina into it. Her files (the
 catalog with its built image, her character, her config, her face from acasa) are inside the APK and copied
 into the app's private files on the first start and after an update. Her Gemini key and, optionally, her
 place for the weather are typed on the start page and stay on the device.
@@ -32,17 +33,32 @@ installing on certified devices once Google enforces it (2027 outside the first 
 
 ## Build
 
-No Android Studio or Gradle: the SDK's build tools, the NDK and gomobile.
+Gradle (the wrapper in `gradle/`, the Android Gradle plugin 8.13, JDK 17+: Android Studio's `jbr` is used when
+`JAVA_HOME` is not set), the NDK and gomobile.
 
     ./build.sh arm32            # or arm64; --install puts it on the adb device
     # → out/nina-pocket-<variant>.apk
 
+`build.sh` runs `./gradlew assemble<Variant>Release`; Gradle's `ninaPrepare<Variant>` task first runs
+`build.sh <variant> --prepare`, which binds the Go side with gomobile (fsttm-live's `pkg/mobile` and nina-live's
+`mobile/`, from the bind module `nina/`) and gathers her files (catalog, image, prompts, face, plugins, the ONNX runtime and models) into
+`out/<variant>/`; Gradle compiles the Java, packs, signs and copies the APK to `out/`. Android Studio opens this
+directory as the project (`./gradlew assembleArm64Release -Pnina.prepare=false` reuses what was prepared).
+`./build.sh <variant> --legacy` is the old build without Gradle (aapt2, javac, d8, zipalign, apksigner), kept until
+the Gradle build is proven; it has no Google Play services sign-in.
+
+The arm64 flavor signs in to Google through Google Play services when the phone has them (`src-play/`,
+play-services-auth's AuthorizationClient: Android's own account sheet and Nina's Android OAuth client, matched by
+the package and the release key's certificate); without them (the Fire, arm32) her setup signs in in the browser.
+
 The repos beside this one: `fsttm-live`, `nina-live`, `acasa`, `perotheia-packages/metis-lang` (REPO_ROOT).
 CI (`.github/workflows/build.yml`) builds both variants from them; refs are inputs of a manual run.
 Signing: `scripts/make-signing-key.sh` (once, by the owner) makes the release key in `~/.config/nina/` and
-sets the CI secrets `KEYSTORE_B64`, `KEYSTORE_PASS`, `KEY_ALIAS`; without them a branch build signs with a
-throwaway key. A release: push a tag `v*` (e.g. `git tag v0.1.0 && git push --tags`): both APKs are built,
-signed with the release key, and attached to a GitHub release.
+sets the CI secrets `KEYSTORE_B64`, `KEYSTORE_PASS`, `KEY_ALIAS`; Gradle signs with `KEYSTORE`/`KEYSTORE_PASS`/
+`KEY_ALIAS` from the environment, else with `~/.config/nina/nina-pocket-release.jks` and its `.pass` when they are
+there, else with the SDK's debug key; without the secrets a branch build in CI signs with a throwaway key. A
+release: push a tag `v*` (e.g. `git tag v0.1.0 && git push --tags`): both APKs are built, signed with the release
+key, and attached to a GitHub release.
 ## Measured (Fire 7 2017 "austin", LineageOS 14.1, MT8127, armeabi-v7a, 1 GB; 2026-11-27)
 
 Nina's dialogue running (Gemini Live, pi on Gemini Flash), turns spoken from Pascal's speakers (Paradee):

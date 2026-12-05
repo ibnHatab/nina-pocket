@@ -38,6 +38,7 @@ public class MainActivity extends Activity implements Speaker, Device {
     android.speech.tts.TextToSpeech tts; boolean ttsReady; // the device's own voice: her setup's narration (no Gemini key yet)
     SharedPreferences prefs; // the person's mic and voice switches (her card's buttons), kept across restarts
     volatile boolean micOn = true, voiceOn = true;
+    PlayAuth play; // Google's sign-in through Google Play services (arm64: src-play/; arm32 and --legacy: none, src-noplay/)
 
     /** Her card's mic and voice buttons, in the page as window.NinaApp. */
     public class NinaApp {
@@ -119,9 +120,11 @@ public class MainActivity extends Activity implements Speaker, Device {
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
         web.getSettings().setMediaPlaybackRequiresUserGesture(false);
+        play = new PlayAuth(this);
         prefs = getSharedPreferences("switches", MODE_PRIVATE);
         micOn = prefs.getBoolean("mic", true);
         voiceOn = prefs.getBoolean("voice", true);
+        radioTrial(getIntent());
         web.addJavascriptInterface(new NinaApp(), "NinaApp");
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
@@ -161,25 +164,31 @@ public class MainActivity extends Activity implements Speaker, Device {
     }
 
     void startGo() {
-        final String start;
         // the wake word's ONNX runtime (arm64 builds only): loaded before her start, so her Go side finds it in the
         // process as at home (fsttm-live oww); not there, her settings do not offer the wake word
         try { System.loadLibrary("onnxruntime"); Log.i(TAG, "onnxruntime loaded"); } catch (Throwable none) { /* a 32-bit build */ }
         try {
-            start = Mobile.start(getFilesDir().getPath(), java.util.TimeZone.getDefault().getID(), this);
+            Mobile.start(getFilesDir().getPath(), java.util.TimeZone.getDefault().getID(), this); // no page of its own
         } catch (Exception e) {
             Log.e(TAG, "start", e);
             web.loadData("<h3>Go side did not start: " + e + "</h3>", "text/html", "utf-8");
             return;
         }
-        // straight to her screen once she runs; the start page (her keys, the reason) only when she cannot
+        // her own pages only (PROTOTYPE s-5621d2ba; the maintainer, 2026-12-05): her setup's guide in her setup mode,
+        // else her panel, once she runs; when she cannot run, why (no plain start page any more)
         final android.os.Handler h = new android.os.Handler(getMainLooper());
         h.post(new Runnable() { public void run() {
             if (web == null) return; // this Activity is over
             String s = Mobile.status();
-            if ("running".equals(s)) web.loadUrl(Mobile.panel());
-            else if (s.startsWith("error") || s.equals("stopped") || s.equals("no persona")) web.loadUrl(start);
-            else h.postDelayed(this, 300);
+            if ("running".equals(s)) {
+                String p = Mobile.panel();
+                web.loadUrl(p);
+                if (p.contains("/setup.html")) askNotifications(); // her setup's "Nina is setting up" (Android 13+)
+            } else if (s.startsWith("error") || s.equals("stopped") || s.equals("no persona")) {
+                web.loadDataWithBaseURL(null, "<body style='background:#14100e;color:#e9ddd3;font:18px sans-serif;padding:24px'>"
+                        + "<h3>Nina did not start</h3><p>" + android.text.Html.escapeHtml(s) + "</p>"
+                        + "<p>Close the app and open it again; if it says the same, reinstall it.</p></body>", "text/html", "utf-8", null);
+            } else h.postDelayed(this, 300);
         }});
     }
 
@@ -243,7 +252,20 @@ public class MainActivity extends Activity implements Speaker, Device {
     }
 
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
-        if (r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED) startMic();
+        if (code == 1 && r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED) startMic();
+    }
+
+    /** Her setup's notification (SetupService) shown on Android 13+: asked once per start, with her setup's guide. */
+    static boolean notificationsAsked;
+    void askNotifications() {
+        if (android.os.Build.VERSION.SDK_INT < 33 || notificationsAsked) return;
+        notificationsAsked = true;
+        if (checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 2);
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        if (!play.onActivityResult(request, result, data)) super.onActivityResult(request, result, data);
     }
 
     @Override protected void onPause() {
@@ -314,7 +336,6 @@ public class MainActivity extends Activity implements Speaker, Device {
     /** Speaker: her voice as it streams (s16le mono, 24 kHz); Go paces it in real time. */
     @Override public void voice(byte[] pcm) {
         if (!voiceOn || voice == null) return; // switched off on her card, or this Activity is over
-        duck();
         try { voice.write(pcm, 0, pcm.length); } catch (IllegalStateException released) { /* the Activity ended meanwhile */ }
     }
 
@@ -330,8 +351,6 @@ public class MainActivity extends Activity implements Speaker, Device {
     String radioUrl; // what radio plays or loads, null when none
     int radioGen; // each play or stop: a stream that becomes ready after a newer one is dropped
     float radioVolume = 0.6f;
-    long duckedUntil;
-    static final float DUCK = 0.25f; // the radio under her voice
 
     @Override public String act(String kind, String args) {
         try {
@@ -340,15 +359,31 @@ public class MainActivity extends Activity implements Speaker, Device {
                 case "radio.play": {
                     final String url = a.getString("url");
                     if (a.has("volume")) radioVolume = (float) a.getDouble("volume");
-                    runOnUiThread(new Runnable() { public void run() { playRadio(url); }});
-                    return ok("starting");
+                    // the station opened, or not, before the answer (the Pixel, 2026-12-05: an Opus stream failed after 34 s,
+                    // and her music rules had long said it played): a failure or a slow open is an error, and her music
+                    // host tries the next station (playOne), marking this one
+                    if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) { // never wait on the UI thread
+                        playRadio(url);
+                        return "{\"status\":\"starting\",\"usage\":" + JSONObject.quote(radioUsage()) + "}";
+                    }
+                    final RadioWait w = new RadioWait();
+                    runOnUiThread(new Runnable() { public void run() { w.gen = playRadio(url, w); }});
+                    boolean done = w.latch.await(RADIO_OPEN_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
+                    if (!done) {
+                        runOnUiThread(new Runnable() { public void run() {
+                            if (radioWait == w) { radioWait = null; stopRadio("too slow to open (" + RADIO_OPEN_MS + " ms)"); }
+                        }});
+                        return err("the station did not open within " + (RADIO_OPEN_MS / 1000) + " s");
+                    }
+                    if (w.error != null) return err(w.error);
+                    return "{\"status\":\"playing\",\"usage\":" + JSONObject.quote(radioUsage()) + "}";
                 }
                 case "radio.stop":
                     runOnUiThread(new Runnable() { public void run() { stopRadio("radio.stop (her tool)"); }});
                     return ok("stopped");
                 case "radio.volume":
                     radioVolume = (float) Math.max(0, Math.min(1, a.getDouble("volume")));
-                    runOnUiThread(new Runnable() { public void run() { if (radio != null) radio.setVolume(radioVolume, radioVolume); }});
+                    runOnUiThread(new Runnable() { public void run() { radioLevel(); }});
                     return ok("volume");
                 case "intent.build": // the Android plugin's tool (nina/android.go, its table): an allow-listed action only
                     return buildIntent(a);
@@ -369,8 +404,15 @@ public class MainActivity extends Activity implements Speaker, Device {
                             .putExtra(AlarmClock.EXTRA_SKIP_UI, true);
                     return launch(i, "timer set");
                 }
+                case "google.available": // Google's sign-in on the device (PlayAuth): there, an access token, a stale one forgotten
+                case "google.authorize":
+                case "google.clear":
+                    return play.act(kind, a);
                 case "alarms.show":
                     return launch(new Intent(AlarmClock.ACTION_SHOW_ALARMS), "shown");
+                case "app.busy": // her setup works out of the app's sight: kept running (SetupService), or no longer
+                    SetupService.busy(this, a.optBoolean("on"), a.optString("why"));
+                    return ok(a.optBoolean("on") ? "kept running" : "released");
                 case "app.restart": { // her setup wrote what she reads at her start: the app starts again (Restarter, from the front)
                     final Intent i = new Intent(getApplicationContext(), Restarter.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             .putExtra("pid", android.os.Process.myPid());
@@ -468,24 +510,43 @@ public class MainActivity extends Activity implements Speaker, Device {
         return ok(what);
     }
 
-    void playRadio(String url) {
+    /** RadioWait: radio.play waiting for its station to open (prepared) or fail. */
+    static final class RadioWait {
+        final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+        volatile String error;
+        volatile int gen;
+    }
+    RadioWait radioWait; // UI thread: the play waiting for this station's outcome; its failures go to it, not radioGone
+    static final long RADIO_OPEN_MS = 10000;
+
+    void playRadio(String url) { playRadio(url, null); }
+
+    int playRadio(String url, final RadioWait wait) {
         stopRadio("a new station");
         final int gen = ++radioGen;
+        radioWait = wait;
         radio = new MediaPlayer();
         radioUrl = url;
         try {
             radio.setAudioAttributes(new android.media.AudioAttributes.Builder() // music (not the deprecated stream type)
-                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                    .setUsage(usageOf(radioUsage()))
                     .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build());
             radio.setDataSource(url);
             radio.setOnPreparedListener(new MediaPlayer.OnPreparedListener() {
                 public void onPrepared(MediaPlayer mp) {
                     if (gen != radioGen || mp != radio) { try { mp.release(); } catch (Exception ignored) {} return; } // stopped while buffering
-                    mp.setVolume(radioVolume, radioVolume); mp.start(); radioStarted = true; Log.i(TAG, "radio playing"); }});
+                    radioStarted = true; radioLevel();
+                    if (radioWait != null) { radioWait.latch.countDown(); radioWait = null; } // opened
+                    if (hushPending && hushedGen == gen) { Log.i(TAG, "radio ready, held: hushed"); return; } // she listens: it starts at continue
+                    mp.start(); Log.i(TAG, "radio playing (" + radioUsage() + ")"); }});
             radio.setOnErrorListener(new MediaPlayer.OnErrorListener() {
                 public boolean onError(MediaPlayer mp, int what, int extra) { Log.w(TAG, "radio error " + what + "/" + extra);
                     if (gen != radioGen || mp != radio) return true; // an older station's: released already
-                    stopRadio("player error " + what + "/" + extra); radioGone(url, "failed"); return true; }});
+                    RadioWait w = radioWait; radioWait = null;
+                    stopRadio("player error " + what + "/" + extra);
+                    if (w != null) { w.error = "the station would not open (player error " + what + "/" + extra + ")"; w.latch.countDown(); }
+                    else radioGone(url, "failed");
+                    return true; }});
             radio.setOnCompletionListener(new MediaPlayer.OnCompletionListener() { // a live stream has no end: the server closed it
                 public void onCompletion(MediaPlayer mp) {
                     if (gen != radioGen || mp != radio) return;
@@ -493,15 +554,19 @@ public class MainActivity extends Activity implements Speaker, Device {
             radio.prepareAsync();
         } catch (Exception e) {
             Log.w(TAG, "radio", e);
+            RadioWait w = radioWait; radioWait = null;
             stopRadio("could not open " + e);
-            radioGone(url, "failed");
+            if (w != null) { w.error = "could not open: " + e; w.latch.countDown(); }
+            else radioGone(url, "failed");
         }
+        return gen;
     }
 
     boolean radioStarted; // prepared and started: stop() is legal only then (a stop while it loads: error -38 on the Pixel)
 
     void stopRadio(String why) {
         radioGen++;
+        if (radioWait != null) { radioWait.error = "stopped before it opened: " + why; radioWait.latch.countDown(); radioWait = null; }
         if (radio != null) {
             Log.i(TAG, "radio stop: " + why + (radioStarted ? "" : " (while loading)"));
             if (radioStarted) try { radio.stop(); } catch (Exception ignored) {}
@@ -517,19 +582,84 @@ public class MainActivity extends Activity implements Speaker, Device {
         if (url != null) Mobile.stopped("radio", url, why);
     }
 
-    /** Her voice over the radio: the radio down while she speaks, up 800 ms after her last word. */
-    void duck() {
+    // ---- Hush and continue (fsttm-live dialogue.Husher; the maintainer, 2026-12-05, build 61: "when her name is
+    // detected, ALL sound output from any source STOPS"; it continues when she sleeps, only if needed) ----
+
+    String hushedUrl;   // the station paused at hush ("" none), resumed at continue only if it is still the one held
+    int hushedGen;      // radioGen at hush: a stop or a new station since (the person's "stop the radio") changes it
+    long hushedAt;
+    boolean hushPending; // hushed while the station loads: it does not start when ready
+    static final long RESUME_FRESH_MS = 20000; // paused longer than this, a live stream is opened again, not resumed
+
+    /** Speaker: her name heard, or the person speaking to her: the radio pauses (not stops), remembered. */
+    @Override public void hush() {
+        runOnUiThread(new Runnable() { public void run() {
+            if (hushedUrl != null || radio == null || radioUrl == null) return; // hushed already, or nothing plays
+            hushedUrl = radioUrl; hushedGen = radioGen; hushedAt = System.currentTimeMillis();
+            if (!radioStarted) { hushPending = true; Log.i(TAG, "radio hushed while loading"); return; }
+            try { radio.pause(); Log.i(TAG, "radio hushed (paused)"); }
+            catch (Exception e) { Log.w(TAG, "radio hush: " + e); hushedUrl = null; }
+        }});
+    }
+
+    /** Speaker: she sleeps again: the radio paused at hush plays on, if nothing stopped or changed it since. */
+    @Override public void continue_() {
+        runOnUiThread(new Runnable() { public void run() {
+            String url = hushedUrl;
+            hushedUrl = null;
+            boolean pending = hushPending;
+            hushPending = false;
+            if (url == null) return;
+            if (radio == null || radioGen != hushedGen || !url.equals(radioUrl)) { Log.i(TAG, "radio continue: stopped or changed since, left"); return; }
+            if (!radioStarted) { Log.i(TAG, "radio continue: still loading, it starts when ready"); return; }
+            long paused = System.currentTimeMillis() - hushedAt;
+            if (paused > RESUME_FRESH_MS) { // a live stream paused long may have lost its connection: the same station again
+                Log.i(TAG, "radio continue: paused " + paused + " ms, the station opened again");
+                playRadio(url);
+                return;
+            }
+            try { radio.start(); Log.i(TAG, "radio continue: resumed after " + paused + " ms" + (pending ? " (held while loading)" : "")); }
+            catch (Exception e) { Log.w(TAG, "radio continue: " + e + ", the station opened again"); playRadio(url); }
+        }});
+    }
+
+    /** radioLevel: the radio at its own volume. UI thread. */
+    void radioLevel() {
         final MediaPlayer r = radio;
-        if (r == null) return;
-        boolean was = System.currentTimeMillis() < duckedUntil;
-        duckedUntil = System.currentTimeMillis() + 800;
-        if (was) return;
-        try { r.setVolume(radioVolume * DUCK, radioVolume * DUCK); } catch (Exception ignored) {}
-        final android.os.Handler h = new android.os.Handler(getMainLooper());
-        h.postDelayed(new Runnable() { public void run() {
-            if (System.currentTimeMillis() < duckedUntil) { h.postDelayed(this, 200); return; }
-            if (radio == r) try { r.setVolume(radioVolume, radioVolume); } catch (Exception ignored) {}
-        }}, 900);
+        if (r == null || !radioStarted) return;
+        try { r.setVolume(radioVolume, radioVolume); } catch (Exception ignored) {}
+    }
+
+    // The radio's leak into her mic (the maintainer, 2026-12-05): its audio usage is a trial until the numbers decide
+    // (Go's mic_level events: the mic's level, the radio on or off, by usage). Set by the launch's extras, e.g.
+    //   adb shell am start -n live.nina.pocket/live.fsttm.app.MainActivity --es radio_usage voice_communication
+    // radio_usage: media (default), voice_communication or assistant.
+    // The next station played takes it.
+    String radioUsage() {
+        String u = prefs.getString("radio_usage", "media");
+        return "voice_communication".equals(u) || "assistant".equals(u) ? u : "media";
+    }
+
+    static int usageOf(String u) {
+        if ("voice_communication".equals(u)) return android.media.AudioAttributes.USAGE_VOICE_COMMUNICATION;
+        if ("assistant".equals(u)) return android.media.AudioAttributes.USAGE_ASSISTANT;
+        return android.media.AudioAttributes.USAGE_MEDIA;
+    }
+
+    @Override protected void onNewIntent(Intent i) { // singleTask: a launch while she runs (the trial's extras)
+        super.onNewIntent(i);
+        setIntent(i);
+        radioTrial(i);
+    }
+
+    void radioTrial(Intent i) {
+        if (i == null) return;
+        SharedPreferences.Editor ed = prefs.edit();
+        boolean any = false;
+        for (String k : new String[]{"radio_usage"}) {
+            if (i.hasExtra(k)) { ed.putString(k, String.valueOf(i.getStringExtra(k))); any = true; Log.i(TAG, k + ": " + i.getStringExtra(k)); }
+        }
+        if (any) ed.commit();
     }
 
     static String ok(String status) { return "{\"status\":\"" + status + "\"}"; }
@@ -554,7 +684,9 @@ public class MainActivity extends Activity implements Speaker, Device {
         Mobile.listen(false);
         String u = radioUrl;
         stopRadio("the Activity ended");
-        radioGone(u, "failed"); // she runs on without it
+        // she runs on without it: her rules told it stopped as the person's (the app closed), never a station failure,
+        // which would mark it dead and start the next station with no Activity to play it (review, 2026-12-05)
+        radioGone(u, "person");
         AudioTrack v = voice; voice = null; if (v != null) v.release();
         if (web != null) { ((android.view.ViewGroup) web.getParent()).removeView(web); web.destroy(); web = null; }
         super.onDestroy();

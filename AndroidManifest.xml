@@ -1,14 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Nina Pocket: Nina (nina-live) in fsttm-live's voice app. A WebView on her own screen, the mic fed to
      Go while she is in front (no wake word), her voice streamed back, the device's own actions (radio,
-     alarms, timers). minSdk and targetSdk come from build.sh's variant (arm32: 25/25, arm64: 26/34).
-     Not debuggable: build.sh adds that for a developer's own build (DEBUGGABLE=1), for run-as. -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="live.nina.pocket">
+     alarms, timers). The package (live.nina.pocket), minSdk and targetSdk come from build.gradle's flavors
+     (arm32: 25/25, arm64: 26/34); build.sh's legacy path adds the package attribute for aapt2.
+     Not debuggable: a developer's own build adds that (DEBUGGABLE=1), for run-as. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <uses-permission android:name="android.permission.RECORD_AUDIO"/>
   <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
   <uses-permission android:name="android.permission.INTERNET"/>
-  <uses-permission android:name="com.android.alarm.permission.SET_ALARM"/>  <!-- the Android plugin: the Clock app's alarm and timer intents -->
+  <uses-permission android:name="com.android.alarm.permission.SET_ALARM"/>
+  <!-- her setup kept running while the person is in the browser or while she makes their projects (SetupService) -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
+  <uses-permission android:name="android.permission.WAKE_LOCK"/>
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>  <!-- the Android plugin: the Clock app's alarm and timer intents -->
   <!-- the device's text-to-speech service (her setup's narration; Android 11+ needs it declared) -->
   <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
     <!-- the Android plugin's open_app: the launcher's apps by name (Android 11+ needs them declared) -->
@@ -23,7 +28,17 @@
         <action android:name="android.intent.action.MAIN"/>
         <category android:name="android.intent.category.LAUNCHER"/>
       </intent-filter>
+      <!-- back from the browser after her Google sign-in (PROTOTYPE s-5621d2ba): the loopback's page opens
+           nina-pocket://signed-in (nina-google-plugin binding.SetReturnURL); singleTask: her running screen comes back -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+        <category android:name="android.intent.category.BROWSABLE"/>
+        <data android:scheme="nina-pocket" android:host="signed-in"/>
+      </intent-filter>
     </activity>
+    <!-- her setup kept running (PROTOTYPE s-5621d2ba): on while a step works out of the app's sight, off after -->
+    <service android:name="live.fsttm.app.SetupService" android:exported="false" android:foregroundServiceType="dataSync"/>
     <!-- her app started again from the front (her setup's Restart): a process of its own, no screen of its own -->
     <activity android:name="live.fsttm.app.Restarter" android:process=":restart" android:exported="false"
               android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true"/>
