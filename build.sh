@@ -135,6 +135,14 @@ fi
 for old in "$NINA"/catalog/domains/build/home.image.v-*; do [ "$old" = "$NINA/catalog/domains/build/home.image.$gold" ] || rm -rf "$old"; done
 cp -rL "$NINA/catalog" "$out/assets/catalog"                    # -L: catalog/domains may be a link (the narratives' devices)
 rm -rf "$out/assets/catalog/tests" "$out/assets/catalog/deploy"
+# her ontology (the gate of every composition with intent cards: without it she does not start, nina-live b24358a):
+# beside the narratives' devices on a desktop, put inside the catalog's domains here (core.ontologyOf looks there first)
+ont="$(cd -P "$NINA/catalog/domains" && cd .. && pwd)/ontology"
+if [ -f "$ont/ontology.llp" ]; then
+  mkdir -p "$out/assets/catalog/domains/ontology" && cp -rL "$ont/." "$out/assets/catalog/domains/ontology/"
+else
+  echo "no ontology beside $NINA/catalog/domains (her start refuses a catalog with intent cards without it)" >&2; exit 1
+fi
 cp "$NINA/mobile/home.map.json" "$out/assets/catalog/world/home.map.json"   # an empty house: no rooms, no devices (app.NoDevice)
 cp "$NINA/mobile/android.yaml" "$out/assets/nina/dialogue.yaml"
 cp "$NINA/mobile/nina.yaml" "$out/assets/nina/nina.yaml"
