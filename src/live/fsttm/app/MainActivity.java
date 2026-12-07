@@ -183,6 +183,7 @@ public class MainActivity extends Activity implements Speaker, Device {
             if ("running".equals(s)) {
                 String p = Mobile.panel();
                 web.loadUrl(p);
+                watchDND(p);
                 if (p.contains("/setup.html")) askNotifications(); // her setup's "Nina is setting up" (Android 13+)
             } else if (s.startsWith("error") || s.equals("stopped") || s.equals("no persona")) {
                 web.loadDataWithBaseURL(null, "<body style='background:#14100e;color:#e9ddd3;font:18px sans-serif;padding:24px'>"
@@ -190,6 +191,52 @@ public class MainActivity extends Activity implements Speaker, Device {
                         + "<p>Close the app and open it again; if it says the same, reinstall it.</p></body>", "text/html", "utf-8", null);
             } else h.postDelayed(this, 300);
         }});
+    }
+
+    // The phone's own do-not-disturb is one of her sources of quiet (the maintainer, 2026-12-07; nina-live
+    // core/dnd.go): its interruption filter, read once she runs and at each change, told to her panel as the action
+    // dnd "on phone" / "off phone". Kept for the process, as she is: the phone set quiet with her screen off counts.
+    static android.content.BroadcastReceiver dndWatch;
+    static String dndPanel, dndTold;
+    void watchDND(String panel) {
+        int at = panel.indexOf('/', panel.indexOf("://") + 3);
+        dndPanel = at < 0 ? panel : panel.substring(0, at);
+        final android.content.Context app = getApplicationContext();
+        if (dndWatch == null) {
+            dndWatch = new android.content.BroadcastReceiver() {
+                @Override public void onReceive(android.content.Context c, Intent i) { tellDND(c); }
+            };
+            android.content.IntentFilter f = new android.content.IntentFilter(android.app.NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED);
+            if (android.os.Build.VERSION.SDK_INT >= 33) app.registerReceiver(dndWatch, f, 4 /* RECEIVER_NOT_EXPORTED: the system's only */);
+            else app.registerReceiver(dndWatch, f);
+        }
+        dndTold = null; // a new start of her page: said again (she may have started anew)
+        tellDND(app);
+    }
+
+    static void tellDND(android.content.Context c) {
+        android.app.NotificationManager nm = (android.app.NotificationManager) c.getSystemService(android.content.Context.NOTIFICATION_SERVICE);
+        if (nm == null || dndPanel == null) return;
+        int f = nm.getCurrentInterruptionFilter();
+        if (f == android.app.NotificationManager.INTERRUPTION_FILTER_UNKNOWN) return;
+        final String say = (f == android.app.NotificationManager.INTERRUPTION_FILTER_ALL ? "off" : "on") + " phone";
+        if (say.equals(dndTold)) return;
+        dndTold = say;
+        final String url = dndPanel + "/api/do";
+        new Thread(new Runnable() { public void run() {
+            try {
+                java.net.HttpURLConnection h = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                h.setRequestMethod("POST");
+                h.setRequestProperty("Content-Type", "application/json");
+                h.setConnectTimeout(3000); h.setReadTimeout(5000);
+                h.setDoOutput(true);
+                h.getOutputStream().write(new JSONObject().put("action", "dnd").put("arg", say).toString().getBytes("UTF-8"));
+                int code = h.getResponseCode();
+                Log.i(TAG, "do not disturb: " + say + " (" + code + ")");
+                h.disconnect();
+                if (code != 200) dndTold = null;
+            } catch (Exception e) { Log.w(TAG, "do not disturb: " + say + ": " + e); dndTold = null; } // said at the next change or start
+        }}).start();
     }
 
     /** The APK's assets (catalog, nina, nina-ui: her rules, character, config and face) copied into the
