@@ -17,7 +17,9 @@
   <!-- the device's text-to-speech service (her setup's narration; Android 11+ needs it declared) -->
   <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
     <!-- the Android plugin's open_app: the launcher's apps by name (Android 11+ needs them declared) -->
-    <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent></queries>
+    <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
+    <!-- the audiobook player she can drive (MainActivity player) -->
+    <package android:name="ak.alizandro.smartaudiobookplayer"/></queries>
   <application android:label="Nina" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher"
       android:allowBackup="false" android:usesCleartextTraffic="true"
       android:extractNativeLibs="true">

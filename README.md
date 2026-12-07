@@ -1,6 +1,6 @@
 # Nina Pocket
 
-Nina ([nina-live](https://github.com/ibnHatab/nina-live)) as an Android app: her voice (fsttm-live's
+Nina ([nina-live](https://github.com/nina-ai-dev/nina-live)) as an Android app: her voice (fsttm-live's
 dialogue on Gemini Live), her rules and tasks (pi) running on the device, her own screen (her face and the
 conversation) in a WebView, and the device's own actions (the radio in the app's player, alarms and timers
 through the Clock app). No wake word: she listens while she is in front.
@@ -9,6 +9,7 @@ through the Clock app). No wake word: she listens while she is in front.
 |---|---|---|---|
 | `arm32` | armeabi-v7a | 7.1+ (minSdk 25, target 25) | the Fire 7 (2017) on LineageOS 14.1 |
 | `arm64` | arm64-v8a | 8+ (minSdk 26, target 34) | newer phones |
+| `arm64-open` | arm64-v8a | 8+ (minSdk 26, target 34) | newer phones, without Google Play services (the open catalogues): the pairing QR read by the phone's own scanner app, no Google sign-in |
 
 The app knows no persona: fsttm-live's `pkg/mobile` is the bridge (the mic in, her voice out, the device's
 actions, the start page with her keys), nina-live's `mobile/` (Nina's package in the app, its own Go module there; this repo's `nina/` is only the bind module
@@ -19,14 +20,14 @@ place for the weather are typed on the start page and stay on the device.
 
 ## Install and update
 
-Releases are on [GitHub Releases](https://github.com/ibnHatab/nina-pocket/releases), both variants signed with
+Releases are on [GitHub Releases](https://github.com/nina-ai-dev/nina-pocket/releases), both variants signed with
 the release key (certificate SHA-256 `08:E8:F0:80:82:08:E8:90:2C:F4:D1:44:DF:01:C0:43:C7:7F:55:B8:91:ED:76:3C:D5:2B:96:36:44:CD:2F:A2`).
 The package `live.nina.pocket` is registered for Android developer verification under a limited-distribution
 account: a certified phone must be one of its authorized devices (ask the maintainer to add yours).
 
 Updates: [Obtainium](https://github.com/ImranR98/Obtainium) follows the releases. On the phone, open
-[`obtainium://add/https://github.com/ibnHatab/nina-pocket`](obtainium://add/https://github.com/ibnHatab/nina-pocket),
-then in Add app set *Filter links by regex* to `arm64` (or `arm32`), *Expected signing certificate hashes* to
+[`obtainium://add/https://github.com/nina-ai-dev/nina-pocket`](obtainium://add/https://github.com/nina-ai-dev/nina-pocket),
+then in Add app set *Filter links by regex* to `nina-pocket-arm64\.apk` (or `nina-pocket-arm64-open\.apk`, `nina-pocket-arm32\.apk`), *Expected signing certificate hashes* to
 the SHA-256 above, and Add. Obtainium then offers each new release and refuses an APK signed with another key.
 Obtainium's own authors have said they will not register for developer verification, so it may stop
 installing on certified devices once Google enforces it (2027 outside the first countries).

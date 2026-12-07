@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [arm32, arm64]
+        variant: [arm32, arm64, arm64-open]   # arm64-open: no Google Play services (the open catalogues)
     env:
       FSTTM_REF: ${{ inputs.fsttm_ref || 'main' }}
       NINA_REF: ${{ inputs.nina_ref || 'main' }}
@@ -55,7 +55,7 @@ jobs:
         with: {distribution: temurin, java-version: '21', cache: gradle, cache-dependency-path: 'nina-pocket/*.gradle'}
       - name: Android SDK pieces, OCaml (metisc), gomobile
         run: |
-          sudo apt-get update -q && sudo apt-get install -yq ocaml zip   # ocamlopt (ocaml-nox is gone from newer Ubuntu)
+          sudo apt-get update -q && sudo apt-get install -yq ocaml zip webp   # webp: her faces re-encoded (build.sh); ocamlopt (ocaml-nox is gone from newer Ubuntu)
           # build-tools 35: the Android Gradle plugin's own; 36: build.sh --legacy's
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;35.0.0" "build-tools;36.0.0" "platforms;android-36" "ndk;27.0.12077973" > /dev/null
           go install golang.org/x/mobile/cmd/gomobile@v0.0.0-20261117202452-47699113848a
@@ -82,15 +82,31 @@ jobs:
       # TODO(ci, PROTOTYPE s-5621d2ba): Nina's own sign-in client for her keyless setup, from a secret (its JSON):
       #   env: NINA_SIGNIN_DESKTOP_JSON: ${{ secrets.NINA_SIGNIN_DESKTOP_JSON }}
       #   run: printf '%s' "$NINA_SIGNIN_DESKTOP_JSON" > "$RUNNER_TEMP/signin.json" && echo "NINA_SIGNIN_JSON=$RUNNER_TEMP/signin.json" >> "$GITHUB_ENV"
+      # arm64: the ONNX runtime with only her models' operators (scripts/onnxruntime.sh), built once per op list and kept
+      - name: onnxruntime, reduced (arm64)
+        id: ort
+        if: startsWith(matrix.variant, 'arm64')
+        uses: actions/cache@v4
+        with:
+          path: nina-pocket/out/onnxruntime
+          key: ort-1.32.0-${{ hashFiles('nina-pocket/third_party/onnxruntime-ops.config', 'nina-pocket/scripts/onnxruntime.sh') }}
+      - uses: astral-sh/setup-uv@v6
+        if: startsWith(matrix.variant, 'arm64') && steps.ort.outputs.cache-hit != 'true'
+      - name: build onnxruntime (arm64, not cached yet)
+        if: startsWith(matrix.variant, 'arm64') && steps.ort.outputs.cache-hit != 'true'
+        working-directory: nina-pocket
+        run: sudo apt-get install -yq ninja-build && scripts/onnxruntime.sh
       - name: build ${{ matrix.variant }}
         working-directory: nina-pocket
+        env:
+          ORT_SO: ${{ startsWith(matrix.variant, 'arm64') && format('{0}/nina-pocket/out/onnxruntime/libonnxruntime.so', github.workspace) || '' }}
         run: ./build.sh ${{ matrix.variant }}   # Gradle (./gradlew assemble<Variant>Release; it runs build.sh --prepare first)
       - uses: actions/upload-artifact@v5
         with:
           name: nina-pocket-${{ matrix.variant }}
           path: nina-pocket/out/nina-pocket-${{ matrix.variant }}.apk
 
-  release: # a tag v*: both APKs on a GitHub release (signed with the release key: updates install over it)
+  release: # a tag v*: the three APKs on a GitHub release (signed with the release key: updates install over it)
     if: startsWith(github.ref, 'refs/tags/v')
     needs: apk
     runs-on: ubuntu-latest
@@ -104,7 +120,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -la apks
-          gh release create "${GITHUB_REF_NAME}" apks/nina-pocket-arm32.apk apks/nina-pocket-arm64.apk \
+          gh release create "${GITHUB_REF_NAME}" apks/nina-pocket-arm32.apk apks/nina-pocket-arm64.apk apks/nina-pocket-arm64-open.apk \
             --repo "$GITHUB_REPOSITORY" --title "Nina Pocket ${GITHUB_REF_NAME}" --generate-notes \
-            --notes "arm32: Android 7.1+ (32-bit ARM, e.g. the Fire 7). arm64: Android 8+ (64-bit ARM phones). Her Gemini key is asked on the first start. Both are signed with the release key. If Android refuses to update the app you have, yours was signed with another key (a developer build): uninstalling it DELETES her memory and your keys on that device. The app no longer uses OpenRouter. A key saved by an earlier version may still be on the device: it is neither read nor sent, and you can revoke it at OpenRouter."
+            --notes "arm32: Android 7.1+ (32-bit ARM, e.g. the Fire 7). arm64: Android 8+ (64-bit ARM phones). arm64-open: the same without Google Play services (no Google sign-in; the pairing QR read by the phone's own scanner app). Her Gemini key is asked on the first start. All are signed with the release key. If Android refuses to update the app you have, yours was signed with another key (a developer build): uninstalling it DELETES her memory and your keys on that device. The app no longer uses OpenRouter. A key saved by an earlier version may still be on the device: it is neither read nor sent, and you can revoke it at OpenRouter."
 

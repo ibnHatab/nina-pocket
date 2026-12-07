@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- arm64 only (build.gradle): Nina in the background (src-near/: BackgroundService): her wake word over another app's sound, and this phone as a
+     place's owner while near (Near). Merged into
+     the main manifest; arm32 (the Fire 7) has none of it. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
+  <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30"/>
+  <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE"/>
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
+  <uses-feature android:name="android.hardware.bluetooth_le" android:required="false"/>
+  <application>
+    <service android:name="live.fsttm.app.BackgroundService" android:exported="false" android:foregroundServiceType="microphone|connectedDevice"/>
+  </application>
+</manifest>

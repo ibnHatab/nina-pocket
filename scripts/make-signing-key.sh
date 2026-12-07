@@ -6,7 +6,7 @@
 # Keep a backup of both files somewhere safe: an app signed with a lost key cannot be updated, only
 # uninstalled and installed again (its data lost).
 set -euo pipefail
-repo=${REPO:-ibnHatab/nina-pocket}
+repo=${REPO:-nina-ai-dev/nina-pocket}
 dir="$HOME/.config/nina"; ks="$dir/nina-pocket-release.jks"; pf="$dir/nina-pocket-release.pass"; alias=nina-pocket
 mkdir -p "$dir"; chmod 700 "$dir"
 if [ -e "$ks" ]; then echo "$ks exists: not made again (delete it first to replace the key)"; else
