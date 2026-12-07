@@ -15,5 +15,6 @@ final class Near {
     static boolean background(Context c) { return false; }
     static void background(Context c, boolean on) { }
     static void listen(Context c, boolean on) { }
+    static boolean wakeMic() { return false; } // the 32-bit build: one microphone, no wake word, nothing more
     static boolean listening(Context c) { return false; }
 }

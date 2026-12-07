@@ -471,9 +471,10 @@ public class MainActivity extends Activity implements Speaker, Device {
         // behind, asleep, while another app plays (a book): the echo-cancelling source without the call's mode, so that
         // her name is heard over the phone's own speaker and the book sounds as it did
         boolean cancel = plain && otherOn && !headset();
-        if (listening && plainMic == plain && cancelMic == cancel) return;
+        boolean two = Near.wakeMic() && (!plain || cancel); // her wake word's own plain mic beside it
+        if (listening && plainMic == plain && cancelMic == cancel && twoMics == two) return;
         stopMic();
-        cancelMic = cancel;
+        cancelMic = cancel; twoMics = two;
         runMic(plain);
     }
 
@@ -527,6 +528,7 @@ public class MainActivity extends Activity implements Speaker, Device {
     }
 
     boolean cancelMic; // the plain mic with the echo canceller (another app's sound)
+    boolean twoMics;   // her wake word has a plain mic of its own beside this one
     void runMic(final boolean plain) {
         final boolean cancel = cancelMic;
         final Object token = new Object();
@@ -535,7 +537,7 @@ public class MainActivity extends Activity implements Speaker, Device {
         listening = true;
         Mobile.listen(true);
         mic = new Thread(new Runnable() { public void run() {
-            int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+            final int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
             // VOICE_COMMUNICATION: the platform's echo cancelling and noise suppression
             AudioRecord ar = new AudioRecord(plain && !cancel ? MediaRecorder.AudioSource.VOICE_RECOGNITION : MediaRecorder.AudioSource.VOICE_COMMUNICATION, RATE,
                     AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min, RATE));
@@ -557,6 +559,28 @@ public class MainActivity extends Activity implements Speaker, Device {
                 }
             } catch (Exception e) { Log.w(TAG, "echo canceller", e); }
             Log.i(TAG, "mic: " + (plain ? cancel ? "plain, over another app's sound" : "plain" : "the call's") + ", echo canceller " + (aec != null && aec.getEnabled() ? "on" : "none") + ", noise suppressor " + (ns != null && ns.getEnabled() ? "on" : "none"));
+            // her wake word's own microphone beside an echo-cancelled one: plain, no effects (Near.wakeMic: 64-bit only)
+            if (twoMics) new Thread(new Runnable() { public void run() {
+                AudioRecord wr = null;
+                try {
+                    wr = new AudioRecord(MediaRecorder.AudioSource.UNPROCESSED, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min, RATE));
+                    wr.startRecording();
+                    String silenced = "";
+                    if (android.os.Build.VERSION.SDK_INT >= 29) {
+                        android.media.AudioRecordingConfiguration rc = wr.getActiveRecordingConfiguration();
+                        silenced = rc == null ? ", no recording configuration" : rc.isClientSilenced() ? ", silenced by Android" : ", not silenced";
+                    }
+                    Log.i(TAG, "mic: a plain one beside it for her wake word, state " + wr.getRecordingState() + silenced);
+                    byte[] wb = new byte[RATE / 50 * 2];
+                    while (micToken == token) {
+                        int n = wr.read(wb, 0, wb.length);
+                        if (n > 0) Mobile.wakeMic(n == wb.length ? wb : java.util.Arrays.copyOf(wb, n));
+                        else if (n < 0) { Log.w(TAG, "mic: her wake word's: read " + n); break; }
+                    }
+                    wr.stop();
+                } catch (Exception e) { Log.w(TAG, "mic: her wake word's own: " + e); }
+                if (wr != null) wr.release();
+            }}, "wake-mic").start();
             byte[] buf = new byte[RATE / 50 * 2]; // 20 ms
             try {
                 ar.startRecording();

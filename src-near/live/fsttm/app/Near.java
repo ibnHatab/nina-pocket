@@ -108,6 +108,9 @@ final class Near {
     /** listen: listening in the background is asked for (the second switch; it needs the first): her wake word reaches
      *  her behind other apps. Until it was ever switched: as "background" was when that one switch meant both. */
     static boolean listen(Context c) { SharedPreferences p = prefs(c); return p.getBoolean("listen", p.getBoolean("background", false)); }
+    /** wakeMic: her wake word gets a plain microphone of its own beside the echo-cancelled one (64-bit builds; the
+     *  maintainer, 2026-12-07): when her wake word is in use. */
+    static boolean wakeMic() { return BackgroundService.wakeWord; }
     static void listen(Context c, boolean on) {
         SharedPreferences.Editor e = prefs(c).edit().putBoolean("listen", on);
         if (on) e.putBoolean("background", true);
