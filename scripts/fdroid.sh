@@ -11,7 +11,7 @@
 # GO_SRC: a Go source tree (F-Droid's go srclib at the go.mod's version) built here with the system's Go as bootstrap;
 #   without it, the go on PATH (GOTOOLCHAIN=local: no toolchain is downloaded).
 # Env: ANDROID_HOME, ANDROID_NDK_HOME (NDK 27), JAVA_HOME; ORT_TOOLS=system (F-Droid: Debian's cmake and Python modules
-#   for the ONNX runtime, nothing prebuilt), ORT_JOBS (e.g. -j2).
+#   for the ONNX runtime, nothing prebuilt), ORT_JOBS (a number of parallel jobs).
 # What is fetched from the network, all source: Go modules (go.sum checked), gomobile at the pinned version, onnxruntime
 # v1.32.0 (its commit checked) and the source archives its CMake lists with their hashes, Silero VAD's model (sha256).
 set -euo pipefail
