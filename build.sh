@@ -103,14 +103,18 @@ if [ "$variant" = arm64 ]; then
   ORT_V=1.32.0; ORT_SHA1=e66a7eab2d1ce3118eb0cfb75ef190c2f4a83024   # pinned (nina-lead's review): a replaced artifact fails
   ORT_AAR="$HOME/.cache/nina-pocket/onnxruntime-android-$ORT_V.aar"
   ORT_URL="https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/$ORT_V/onnxruntime-android-$ORT_V.aar"
-  if [ ! -s "$ORT_AAR" ]; then
+  if [ -n "${ORT_SO:-}" ]; then
+    :   # ORT_SO (below) is the runtime: Microsoft's prebuilt AAR is not fetched (F-Droid: everything from source)
+  elif [ ! -s "$ORT_AAR" ]; then
     mkdir -p "$(dirname "$ORT_AAR")"
     curl -fsS -o "$ORT_AAR.part" "$ORT_URL"
     echo "$ORT_SHA1  $ORT_AAR.part" | sha1sum -c --quiet - || { rm -f "$ORT_AAR.part"; echo "onnxruntime-android $ORT_V: not the pinned sha1" >&2; exit 1; }
     mv "$ORT_AAR.part" "$ORT_AAR"   # checked first: a bad download is never cached
   fi
-  echo "$ORT_SHA1  $ORT_AAR" | sha1sum -c --quiet - || { echo "onnxruntime-android $ORT_V: the cached AAR is not the pinned sha1 (delete $ORT_AAR)" >&2; exit 1; }
-  (cd "$out" && unzip -q -o -j "$ORT_AAR" "jni/$ABI/libonnxruntime.so" -d "apk/lib/$ABI/")
+  if [ -z "${ORT_SO:-}" ]; then
+    echo "$ORT_SHA1  $ORT_AAR" | sha1sum -c --quiet - || { echo "onnxruntime-android $ORT_V: the cached AAR is not the pinned sha1 (delete $ORT_AAR)" >&2; exit 1; }
+    (cd "$out" && unzip -q -o -j "$ORT_AAR" "jni/$ABI/libonnxruntime.so" -d "apk/lib/$ABI/")
+  fi
   # ORT_SO: a reduced runtime in its place (scripts/onnxruntime.sh: only the operators her voice models use, 14 MB
   # instead of 36), the same version
   if [ -n "${ORT_SO:-}" ]; then install -m 644 "$ORT_SO" "$out/apk/lib/$ABI/libonnxruntime.so"; echo "   (onnxruntime: $ORT_SO)"; fi

@@ -129,7 +129,8 @@ android {
         release {
             minifyEnabled = false
             debuggable = System.getenv('DEBUGGABLE') == '1'
-            signingConfig = releaseKey ? signingConfigs.release : signingConfigs.debug
+            // nina.unsigned=true: no signature (F-Droid signs what it builds); else the release key, else the debug key
+            signingConfig = findProperty('nina.unsigned') == 'true' ? null : (releaseKey ? signingConfigs.release : signingConfigs.debug)
             vcsInfo { include = false }
         }
     }
