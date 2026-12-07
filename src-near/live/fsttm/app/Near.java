@@ -20,7 +20,7 @@ import java.util.TreeMap;
 // Near: this phone paired with a place's Nina is that place's owner while it is near her (the maintainer,
 // 2026-12-07; nina-live docs/design/near-phone.md). Pairing: the place's QR code or its text,
 // nina-pair:1:<place>:<key> (place [a-z0-9-]{1,32}, key 16 bytes, base64url without padding), kept in the app's
-// private preferences, never logged or shown again. Paired, NearService advertises the place's rotating code and
+// private preferences, never logged or shown again. Paired, BackgroundService advertises the place's rotating code and
 // keeps the app running. arm64 only (build.gradle's flavors; arm32 has src-nonear/'s empty one).
 final class Near {
     static final String TAG = "fsttm", PREFS = "near";
@@ -51,14 +51,15 @@ final class Near {
     /** For her card: {available, places: [..], state: "off" | "on" | why it is not}. No key is in it. */
     static String status(Context c) {
         try {
-            JSONObject o = new JSONObject().put("available", true).put("places", new JSONArray(places(c).keySet()));
+            JSONObject o = new JSONObject().put("available", true).put("background", background(c))
+                    .put("listening", listening(c)).put("wake_word", BackgroundService.wakeWord).put("places", new JSONArray(places(c).keySet()));
             BluetoothAdapter a = adapter(c);
             String state = places(c).isEmpty() ? "off"
                     : a == null ? "this phone has no Bluetooth"
                     : !permitted(c) ? "Nina is not allowed to use Bluetooth: allow \"Nearby devices\" for her in the phone's settings"
                     : !a.isEnabled() ? "Bluetooth is off"
                     : !a.isMultipleAdvertisementSupported() ? "this phone cannot advertise over Bluetooth"
-                    : NearService.said != null ? NearService.said : "starting";
+                    : BackgroundService.said != null ? BackgroundService.said : "starting";
             return o.put("state", state).toString();
         } catch (Exception e) { return "{\"available\":true,\"state\":\"" + e.getClass().getSimpleName() + "\"}"; }
     }
@@ -99,14 +100,20 @@ final class Near {
         return !ble;
     }
 
-    /** start: the service on when a place is paired and she may advertise, off when none is. */
+    /** background: listening in the background is asked for (her Android card's switch; off until switched on). */
+    static boolean background(Context c) { return prefs(c).getBoolean("background", false); }
+    static void background(Context c, boolean on) { prefs(c).edit().putBoolean("background", on).commit(); start(c); }
+    /** listening: the mic may stay on with her screen not in front: asked for, the service on, her wake word in use. */
+    static boolean listening(Context c) { return background(c) && BackgroundService.running && BackgroundService.wakeWord; }
+
+    /** start: the service on when it is wanted (listening in the background, or a place paired), off when not; started
+     *  again when what it does changed. */
     static void start(Context c) {
         Context app = c.getApplicationContext();
         try {
-            if (places(app).isEmpty()) { app.stopService(new Intent(app, NearService.class)); return; }
-            if (!permitted(app)) return;
-            app.startForegroundService(new Intent(app, NearService.class));
-        } catch (Exception e) { Log.w(TAG, "near: the service: " + e); } // Android 12+: not from behind; at her next opening
+            if (!background(app) && (places(app).isEmpty() || !permitted(app))) { app.stopService(new Intent(app, BackgroundService.class)); return; }
+            app.startForegroundService(new Intent(app, BackgroundService.class));
+        } catch (Exception e) { Log.w(TAG, "background: the service: " + e); } // Android 12+: not from behind; at her next opening
     }
 
     /** scan: the place's QR read by Google's code scanner (its own screen, no camera permission of ours). */

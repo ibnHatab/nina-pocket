@@ -27,19 +27,23 @@ import java.util.Map;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
-// NearService: while a place is paired, a foreground service (connectedDevice) that
-//  - advertises each place's code over Bluetooth LE (nina-live docs/design/near-phone.md): legacy, not connectable,
-//    low power, medium TX, service data under the UUID below = the first 8 bytes of
-//    HMAC-SHA256(key, "nina-near:1:" + place + ":" + window), window = Unix seconds / 300; started again at each
-//    window's turn;
-//  - keeps the app running, its notification saying which place; her spoken words go there while her screen is not
-//    in front (her panel's events: reply_done).
-public class NearService extends Service {
+// BackgroundService: Nina kept running while her screen is not in front (the maintainer, 2026-12-07: general, not
+// only for a paired phone). A foreground service, on while one of these is wanted (Near.wanted):
+//  - listening in the background (type microphone): her wake word reaches her over another app's sound (a book,
+//    music); MainActivity keeps the mic for it and takes the sound's focus while she is awake;
+//  - a place paired (type connectedDevice): each place's code advertised over Bluetooth LE (nina-live
+//    docs/design/near-phone.md): legacy, not connectable, low power, medium TX, service data under the UUID below =
+//    the first 8 bytes of HMAC-SHA256(key, "nina-near:1:" + place + ":" + window), window = Unix seconds / 300;
+//    started again at each window's turn.
+// Its notification says what it does; her spoken words go there while her screen is not in front (her panel's
+// events: reply_done). The same events tell it whether she is awake and whether her wake word is in use.
+public class BackgroundService extends Service {
     static final String TAG = "fsttm", CHANNEL = "near";
     static final int ID = 8;
     static final ParcelUuid UUID = ParcelUuid.fromString("2d07c32c-f665-4345-aae8-1494b8abeaf2");
     static final long WINDOW = 300;
-    static volatile String said; // for her card: "on", or why not
+    static volatile String said; // for her card: the advertisement "on", or why not
+    static volatile boolean running, wakeWord; // the service is on; her wake word is in use at this start (her panel's state)
 
     final Handler h = new Handler();
     final List<AdvertiseCallback> ads = new ArrayList<>();
@@ -90,51 +94,84 @@ public class NearService extends Service {
         Notification.Builder b = new Notification.Builder(this, CHANNEL);
         PendingIntent back = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE);
+        String what = (Near.background(this) ? (wakeWord ? "Listening for her name" : "Not listening: her wake word is off") : "")
+                + (places.isEmpty() ? "" : (Near.background(this) ? "; t" : "T") + "his phone is the owner's at " + places);
         return b.setContentTitle(text == null ? "Nina" : "Nina said")
-                .setContentText(text == null ? "This phone is the owner's at " + places : text)
+                .setContentText(text == null ? what : text)
                 .setStyle(text == null ? null : new Notification.BigTextStyle().bigText(text))
                 .setSmallIcon(android.R.drawable.stat_notify_chat).setContentIntent(back).setOngoing(true).setOnlyAlertOnce(true).build();
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         places = android.text.TextUtils.join(", ", Near.places(this).keySet());
-        if (places.isEmpty()) { stopSelf(); return START_NOT_STICKY; }
+        boolean mic = Near.background(this) && checkSelfPermission("android.permission.RECORD_AUDIO") == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        boolean ble = !places.isEmpty() && Near.permitted(this);
+        if (!mic && !ble) { stopSelf(); return START_NOT_STICKY; }
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-        nm.createNotificationChannel(new NotificationChannel(CHANNEL, "The owner's phone, and her words", NotificationManager.IMPORTANCE_LOW));
+        nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Nina in the background, and her words", NotificationManager.IMPORTANCE_LOW));
         try {
-            if (Build.VERSION.SDK_INT >= 29) startForeground(ID, note(null), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
+            int type = (mic ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE : 0) | (ble ? ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE : 0);
+            if (Build.VERSION.SDK_INT >= 30) startForeground(ID, note(null), type);
+            else if (Build.VERSION.SDK_INT >= 29) startForeground(ID, note(null), ble ? ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE : 0); // microphone: a type of Android 11+
             else startForeground(ID, note(null));
-        } catch (Exception e) { Log.w(TAG, "near: startForeground: " + e); stopSelf(); return START_NOT_STICKY; }
-        Log.i(TAG, "near: the owner's phone at " + places);
-        advertise();
-        if (words == null) { words = new Thread(new Runnable() { public void run() { listen(); } }, "near-words"); words.start(); }
+        } catch (Exception e) { Log.w(TAG, "background: startForeground: " + e); stopSelf(); return START_NOT_STICKY; }
+        running = true;
+        Log.i(TAG, "background: on" + (mic ? ", listening" : "") + (ble ? ", the owner's phone at " + places : ""));
+        if (ble) advertise(); else { h.removeCallbacks(turn); try { BluetoothAdapter a = Near.adapter(this); stopAds(a == null ? null : a.getBluetoothLeAdvertiser()); } catch (Exception ignored) { ads.clear(); } said = null; }
+        if (words == null) { words = new Thread(new Runnable() { public void run() { listen(); } }, "background-words"); words.start(); }
         return START_STICKY;
     }
 
     /** Her panel's events, for as long as the service runs: what she said goes to the notification while her screen is
-     *  not in front; in front again, the notification is the plain one. */
+     *  not in front (in front again, the plain one); her being awake or asleep goes to MainActivity (the mic's mode,
+     *  the other app's sound); her wake word in use or not is read from her state at each connection. */
     void listen() {
-        boolean plain = true;
+        boolean plain = true, awake = false;
         while (!over) {
             String panel = MainActivity.dndPanel;
             if (panel == null) { nap(2000); continue; }
             try {
+                state(panel);
                 java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(panel + "/api/events").openConnection();
                 c.setConnectTimeout(3000); c.setReadTimeout(60000);
                 java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(c.getInputStream(), "UTF-8"));
                 String line;
                 while (!over && (line = r.readLine()) != null) {
                     if (MainActivity.front && !plain) { show(null); plain = true; }
-                    if (!line.startsWith("data: {") || !line.contains("\"reply_done\"")) continue;
+                    if (!line.startsWith("data: {")) continue;
+                    if (line.contains("\"awake\":") && line.contains("\"floor\":")) { // her status
+                        boolean now = new JSONObject(line.substring(6)).optBoolean("awake");
+                        if (now != awake) { awake = now; MainActivity.awake(now); }
+                        continue;
+                    }
+                    if (line.contains("\"prefs\"")) { state(panel); continue; }
+                    if (!line.contains("\"reply_done\"")) continue;
                     JSONObject e = new JSONObject(line.substring(6));
                     String text = e.optString("said", "").trim();
                     if (!"reply_done".equals(e.optString("ev")) || text.isEmpty() || MainActivity.front) continue;
                     show(text); plain = false;
                 }
                 c.disconnect();
-            } catch (java.net.SocketTimeoutException quiet) { /* nothing said for a minute: again */
+            } catch (java.net.SocketTimeoutException quiet) { /* nothing for a minute: again */
             } catch (Exception e) { nap(3000); }
         }
+    }
+
+    /** state: is her wake word in use at this start (her panel's choices.wake_word: its first is this start's)? Without
+     *  it she would hear everything said near the phone, so the mic is not kept in the background. */
+    void state(String panel) {
+        try {
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(panel + "/api/state").openConnection();
+            c.setConnectTimeout(3000); c.setReadTimeout(5000);
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            java.io.InputStream in = c.getInputStream();
+            byte[] buf = new byte[8192]; int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            c.disconnect();
+            org.json.JSONArray w = new JSONObject(out.toString("UTF-8")).optJSONObject("choices").optJSONArray("wake_word");
+            boolean on = w != null && "on".equals(w.optString(0));
+            if (on != wakeWord) { wakeWord = on; show(null); MainActivity.backgroundChanged(); }
+        } catch (Exception e) { /* her panel is not there yet: at the next connection */ }
     }
 
     void show(String text) {
@@ -144,12 +181,12 @@ public class NearService extends Service {
     static void nap(long ms) { try { Thread.sleep(ms); } catch (InterruptedException ignored) { } }
 
     @Override public void onDestroy() {
-        over = true; said = null;
+        over = true; said = null; running = false;
         h.removeCallbacks(turn);
         try { BluetoothAdapter a = Near.adapter(this); stopAds(a == null ? null : a.getBluetoothLeAdvertiser()); } catch (Exception ignored) { }
         if (words != null) words.interrupt();
         stopForeground(STOP_FOREGROUND_REMOVE);
-        Log.i(TAG, "near: off");
+        Log.i(TAG, "background: off");
         super.onDestroy();
     }
 

@@ -20,7 +20,10 @@ class NinaAndroidCard extends HTMLElement {
       <div class="card"><h3>Android</h3><div class="sub">this phone or tablet: its media player plays her music, and she opens things on it for you (you finish them there)</div>
       <div>She can open:</div><ul>${OPENS.map((o) => `<li>${o}</li>`).join("")}</ul>
       <div class="v"></div><div><button class="up" hidden></button><span class="msg"></span></div>
-      <div class="near" hidden><h3 style="margin-top:14px">The owner's phone</h3>
+      <div class="near" hidden><h3 style="margin-top:14px">In the background</h3>
+        <label style="display:block"><input type="checkbox" class="nbg"> she hears her name while another app is in front (a book, music): it pauses while you talk</label>
+        <div class="sub nbgnote"></div>
+        <h3 style="margin-top:14px">The owner's phone</h3>
         <div class="sub">paired with a place's Nina, this phone is its owner while it is near her: what anyone asks there is done without asking back</div>
         <div class="nplaces"></div>
         <div><button class="nscan">Scan the pairing code</button><button class="ghost npaste" style="margin-left:8px">Paste its text</button><span class="msg nmsg"></span></div>
@@ -47,9 +50,13 @@ class NinaAndroidCard extends HTMLElement {
         b.addEventListener("click", () => { app.nearUnpair(p); drawNear("forgotten on this phone; remove it on her card at the place too"); });
         row.appendChild(b); box.appendChild(row);
       }
+      q(".nbg").checked = !!n.background;
+      q(".nbgnote").textContent = !n.background ? "" : n.wake_word ? "On: a notification stays while she listens. Only her name wakes her; nothing else leaves the phone."
+        : "Not listening yet: switch her wake word on (her settings, the Nina card) and restart her. Without it she would hear everything, so the microphone stays off behind other apps.";
       if (msg !== undefined) q(".nmsg").textContent = msg;
     };
     if (app?.near) {
+      q(".nbg").addEventListener("change", () => { app.set("background", q(".nbg").checked); setTimeout(drawNear, 600); setTimeout(drawNear, 3000); });
       q(".nscan").addEventListener("click", () => { q(".nmsg").textContent = "opening the camera…"; app.nearScan(); });
       const pairText = (text) => { const why = app.nearPair(text.trim()); if (!why) { q(".ntextrow").hidden = true; q(".ntext").value = ""; } drawNear(why || "paired"); setTimeout(drawNear, 1500); };
       q(".npaste").addEventListener("click", async () => {

@@ -76,13 +76,18 @@ public class MainActivity extends Activity implements Speaker, Device {
         @JavascriptInterface public void nearUnpair(String place) { Near.unpair(MainActivity.this, place); }
         @JavascriptInterface public boolean get(String name) {
             if ("radio".equals(name)) return radio != null; // playing or buffering: her card shows a stop button
+            if ("background".equals(name)) return Near.background(MainActivity.this);
             return "mic".equals(name) ? micOn : "voice".equals(name) && voiceOn;
         }
         @JavascriptInterface public void set(final String name, final boolean on) {
             runOnUiThread(new Runnable() { public void run() {
                 if ("mic".equals(name)) {
                     micOn = on;
-                    if (on) startMic(); else { listening = false; Mobile.listen(false); }
+                    startMic();
+                } else if ("background".equals(name)) { // listening behind other apps (Near.background: arm64 builds)
+                    Near.background(MainActivity.this, on);
+                    startMic();
+                    return; // kept by Near
                 } else if ("radio".equals(name)) {
                     if (!on) { String u = radioUrl; stopRadio("her card"); radioGone(u, "person"); }
                     return; // not a saved switch
@@ -301,6 +306,8 @@ public class MainActivity extends Activity implements Speaker, Device {
     @Override protected void onResume() {
         super.onResume();
         front = true;
+        self = this;
+        giveWay(false);
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1);
             return;
@@ -336,26 +343,96 @@ public class MainActivity extends Activity implements Speaker, Device {
     @Override protected void onPause() {
         super.onPause();
         front = false;
-        listening = false; // the mic is off whenever she is not in front
-        Mobile.listen(false);
+        startMic(); // off whenever she is not in front, unless listening in the background is asked for (plain then)
     }
 
+    // The mic has two modes. In front (and awake behind, with no headset): the call's (VOICE_COMMUNICATION, the device in a
+    // call's mode with its speaker, so its echo canceller works on her voice). Plain (VOICE_RECOGNITION, nothing changed on
+    // the device): waiting for her name behind another app, whose sound must stay as it is (the maintainer, 2026-12-07:
+    // talking to her while listening to a book), and with a headset, where there is no echo to cancel.
+    static volatile MainActivity self; // for BackgroundService: her being awake, her wake word
+    volatile Object micToken;          // the running mic thread's; another, or none: that thread ends
+    volatile boolean plainMic, herAwake;
+    boolean focused;
+    final AudioManager.OnAudioFocusChangeListener focus = new AudioManager.OnAudioFocusChangeListener() { public void onAudioFocusChange(int f) { } };
+
+    boolean headset() {
+        if (android.os.Build.VERSION.SDK_INT < 23) return false;
+        try {
+            for (android.media.AudioDeviceInfo d : ((AudioManager) getSystemService(AUDIO_SERVICE)).getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+                int t = d.getType();
+                if (t == android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET || t == android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES
+                        || t == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || t == android.media.AudioDeviceInfo.TYPE_USB_HEADSET) return true;
+            }
+        } catch (Exception ignored) { }
+        return false;
+    }
+
+    /** startMic: the mic as it should be now: in front, on; behind, on only when listening in the background is asked
+     *  for and her wake word is in use (Near.listening), plain until she is awake; else off. */
     void startMic() {
-        if (listening || !micOn) return;
+        if (!micOn || (!front && !Near.listening(this))) { stopMic(); return; }
+        boolean plain = front ? false : !herAwake || headset();
+        if (listening && plainMic == plain) return;
+        stopMic();
+        runMic(plain);
+    }
+
+    void stopMic() {
+        Thread t = mic;
+        micToken = null;
+        if (listening) { listening = false; Mobile.listen(false); }
+        if (t != null && t != Thread.currentThread()) { try { t.join(400); } catch (InterruptedException ignored) { } }
+        mic = null;
+    }
+
+    /** awake: she woke or went back to sleep (BackgroundService, from her panel's status). Behind another app, awake: its
+     *  sound gives way for the while (a book pauses) and the mic is the call's; asleep: the sound is the other app's again. */
+    static void awake(final boolean now) {
+        final MainActivity a = self;
+        if (a == null) return;
+        a.runOnUiThread(new Runnable() { public void run() {
+            a.herAwake = now;
+            a.giveWay(now && !front && Near.listening(a));
+            a.startMic();
+        }});
+    }
+
+    /** backgroundChanged: listening in the background was switched, or her wake word: the mic as it should be now. */
+    static void backgroundChanged() {
+        final MainActivity a = self;
+        if (a != null) a.runOnUiThread(new Runnable() { public void run() { a.startMic(); }});
+    }
+
+    void giveWay(boolean on) {
+        if (on == focused) return;
+        try {
+            AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+            if (on) am.requestAudioFocus(focus, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT);
+            else am.abandonAudioFocus(focus);
+            focused = on;
+            Log.i(TAG, "background: the other app's sound " + (on ? "gives way" : "is its own again"));
+        } catch (Exception e) { Log.w(TAG, "audio focus", e); }
+    }
+
+    void runMic(final boolean plain) {
+        final Object token = new Object();
+        micToken = token;
+        plainMic = plain;
         listening = true;
         Mobile.listen(true);
         mic = new Thread(new Runnable() { public void run() {
             int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
             // VOICE_COMMUNICATION: the platform's echo cancelling and noise suppression
-            AudioRecord ar = new AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, RATE,
+            AudioRecord ar = new AudioRecord(plain ? MediaRecorder.AudioSource.VOICE_RECOGNITION : MediaRecorder.AudioSource.VOICE_COMMUNICATION, RATE,
                     AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min, RATE));
-            callMode(true);
+            if (!plain) callMode(true);
             // the echo canceller and noise suppressor on this recording, where the device has them (the source asks for
             // them; some devices only apply them when attached)
             android.media.audiofx.AcousticEchoCanceler aec = null;
             android.media.audiofx.NoiseSuppressor ns = null;
             try {
-                if (android.media.audiofx.AcousticEchoCanceler.isAvailable()) {
+                if (!plain && android.media.audiofx.AcousticEchoCanceler.isAvailable()) {
                     aec = android.media.audiofx.AcousticEchoCanceler.create(ar.getAudioSessionId());
                     if (aec != null) aec.setEnabled(true);
                 }
@@ -364,18 +441,21 @@ public class MainActivity extends Activity implements Speaker, Device {
                     if (ns != null) ns.setEnabled(true);
                 }
             } catch (Exception e) { Log.w(TAG, "echo canceller", e); }
-            Log.i(TAG, "mic: echo canceller " + (aec != null && aec.getEnabled() ? "on" : "none") + ", noise suppressor " + (ns != null && ns.getEnabled() ? "on" : "none"));
+            Log.i(TAG, "mic: " + (plain ? "plain" : "the call's") + ", echo canceller " + (aec != null && aec.getEnabled() ? "on" : "none") + ", noise suppressor " + (ns != null && ns.getEnabled() ? "on" : "none"));
             byte[] buf = new byte[RATE / 50 * 2]; // 20 ms
-            ar.startRecording();
-            while (listening) {
-                int n = ar.read(buf, 0, buf.length);
-                if (n > 0) Mobile.mic(n == buf.length ? buf : java.util.Arrays.copyOf(buf, n));
-            }
-            ar.stop();
+            try {
+                ar.startRecording();
+                while (micToken == token) {
+                    int n = ar.read(buf, 0, buf.length);
+                    if (n > 0) Mobile.mic(n == buf.length ? buf : java.util.Arrays.copyOf(buf, n));
+                    else if (n < 0) { Log.w(TAG, "mic: read " + n); break; } // Android took the mic away (behind, no service)
+                }
+                ar.stop();
+            } catch (Exception e) { Log.w(TAG, "mic", e); }
             if (aec != null) aec.release();
             if (ns != null) ns.release();
             ar.release();
-            callMode(false);
+            if (!plain) callMode(false);
         }}, "mic");
         mic.start();
     }
@@ -746,8 +826,9 @@ public class MainActivity extends Activity implements Speaker, Device {
         if (tts != null) { tts.stop(); tts.shutdown(); tts = null; ttsReady = false; }
         // the Activity only: Nina (the Go side) runs as long as the process; a new Activity finds her
         // running and opens her screen (each new one had started her again, the old WebViews kept)
-        listening = false;
-        Mobile.listen(false);
+        stopMic();
+        giveWay(false);
+        if (self == this) self = null;
         String u = radioUrl;
         stopRadio("the Activity ended");
         // she runs on without it: her rules told it stopped as the person's (the app closed), never a station failure,
