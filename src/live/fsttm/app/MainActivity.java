@@ -337,6 +337,7 @@ public class MainActivity extends Activity implements Speaker, Device {
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
+        if (QRScan.onResult(request, result, data)) return; // the open build's scanner app
         if (!play.onActivityResult(request, result, data)) super.onActivityResult(request, result, data);
     }
 

@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [arm32, arm64]
+        variant: [arm32, arm64, arm64-open]   # arm64-open: no Google Play services (the open catalogues)
     env:
       FSTTM_REF: ${{ inputs.fsttm_ref || 'main' }}
       NINA_REF: ${{ inputs.nina_ref || 'main' }}
@@ -90,7 +90,7 @@ jobs:
           name: nina-pocket-${{ matrix.variant }}
           path: nina-pocket/out/nina-pocket-${{ matrix.variant }}.apk
 
-  release: # a tag v*: both APKs on a GitHub release (signed with the release key: updates install over it)
+  release: # a tag v*: the three APKs on a GitHub release (signed with the release key: updates install over it)
     if: startsWith(github.ref, 'refs/tags/v')
     needs: apk
     runs-on: ubuntu-latest
@@ -104,7 +104,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -la apks
-          gh release create "${GITHUB_REF_NAME}" apks/nina-pocket-arm32.apk apks/nina-pocket-arm64.apk \
+          gh release create "${GITHUB_REF_NAME}" apks/nina-pocket-arm32.apk apks/nina-pocket-arm64.apk apks/nina-pocket-arm64-open.apk \
             --repo "$GITHUB_REPOSITORY" --title "Nina Pocket ${GITHUB_REF_NAME}" --generate-notes \
-            --notes "arm32: Android 7.1+ (32-bit ARM, e.g. the Fire 7). arm64: Android 8+ (64-bit ARM phones). Her Gemini key is asked on the first start. Both are signed with the release key. If Android refuses to update the app you have, yours was signed with another key (a developer build): uninstalling it DELETES her memory and your keys on that device. The app no longer uses OpenRouter. A key saved by an earlier version may still be on the device: it is neither read nor sent, and you can revoke it at OpenRouter."
+            --notes "arm32: Android 7.1+ (32-bit ARM, e.g. the Fire 7). arm64: Android 8+ (64-bit ARM phones). arm64-open: the same without Google Play services (no Google sign-in; the pairing QR read by the phone's own scanner app). Her Gemini key is asked on the first start. All are signed with the release key. If Android refuses to update the app you have, yours was signed with another key (a developer build): uninstalling it DELETES her memory and your keys on that device. The app no longer uses OpenRouter. A key saved by an earlier version may still be on the device: it is neither read nor sent, and you can revoke it at OpenRouter."
 

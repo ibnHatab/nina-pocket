@@ -4,8 +4,10 @@
 //
 //   ./build.sh arm64                       (or: ./gradlew assembleArm64Release)  → out/nina-pocket-arm64.apk
 //
-// Flavors: arm32 (armeabi-v7a, Android 7.1+: the Fire 7, LineageOS 14.1, no Google services; minSdk 25, target 25),
-// arm64 (arm64-v8a, Android 8+; minSdk 26, target 34). versionCode: the commits on HEAD (VERSION_CODE overrides);
+// Flavors: abi: arm32 (armeabi-v7a, Android 7.1+: the Fire 7, LineageOS 14.1; minSdk 25, target 25), arm64 (arm64-v8a,
+// Android 8+; minSdk 26, target 34); store: play (Google's sign-in and code scanner, Google Play services) or open (none:
+// the open catalogues, IzzyOnDroid and F-Droid, take no proprietary library). arm32 is open only (the Fire has no Google
+// services). APKs: nina-pocket-arm64.apk (arm64 play), nina-pocket-arm64-open.apk, nina-pocket-arm32.apk. versionCode: the commits on HEAD (VERSION_CODE overrides);
 // versionName 0.1.<code>-<variant>.
 // Signing (release): KEYSTORE / KEYSTORE_PASS / KEY_ALIAS from the environment (CI); else the release key in
 // ~/.config/nina/nina-pocket-release.jks with its .pass file, when there; else the SDK's debug key. The password is
@@ -63,7 +65,7 @@ android {
         versionName = "0.1.$code"
     }
 
-    flavorDimensions = ['abi']
+    flavorDimensions = ['abi', 'store']
     productFlavors {
         arm32 {
             dimension = 'abi'
@@ -79,6 +81,8 @@ android {
             versionNameSuffix = '-arm64'
             ndk { abiFilters 'arm64-v8a' }
         }
+        play { dimension = 'store' }
+        open { dimension = 'store' }
     }
 
     sourceSets {
@@ -94,8 +98,10 @@ android {
         // Near: this phone as a place's owner while near (pairing, the Bluetooth advertisement, the service that keeps
         // her running, her words as a notification) in arm64 (src-near/, near/AndroidManifest.xml); left out of arm32
         // (src-nonear/: the small devices get a subset, the maintainer 2026-12-07)
-        arm32 { java.srcDirs = ['src-noplay', 'src-nonear'] }
-        arm64 { java.srcDirs = ['src-play', 'src-near']; manifest.srcFile 'near/AndroidManifest.xml' }
+        arm32 { java.srcDirs = ['src-nonear'] }
+        arm64 { java.srcDirs = ['src-near']; manifest.srcFile 'near/AndroidManifest.xml' }
+        play { java.srcDirs = ['src-play'] }    // PlayAuth, QRScan: Google's
+        open { java.srcDirs = ['src-noplay'] }  // PlayAuth: none; QRScan: the phone's scanner app
         variants.each { v, abi ->
             getByName(v) {
                 res.srcDirs = []
@@ -158,8 +164,8 @@ android {
 base { archivesName = 'nina-pocket' }
 
 dependencies {
-    arm64Implementation 'com.google.android.gms:play-services-auth:22.0.0' // AuthorizationClient (PlayAuth, src-play/)
-    arm64Implementation 'com.google.android.gms:play-services-code-scanner:16.1.0' // the pairing QR (Near.scan, src-near/)
+    playImplementation 'com.google.android.gms:play-services-auth:22.0.0' // AuthorizationClient (PlayAuth, src-play/)
+    playImplementation 'com.google.android.gms:play-services-code-scanner:16.1.0' // the pairing QR (QRScan, src-play/)
 }
 
 tasks.withType(JavaCompile).configureEach { options.compilerArgs += ['-Xlint:-options'] }
@@ -174,15 +180,25 @@ variants.each { v, abi ->
         onlyIf { (findProperty('nina.prepare') ?: 'true') != 'false' }
     }
     dependencies.add("${v}Implementation", files("out/$v/classes.jar").builtBy(prepare)) // the bridge's Java side
-    tasks.matching { it.name ==~ /(pre|merge)${V}(Release|Debug)(Build|Assets|JniLibFolders|NativeLibs)/ }.configureEach {
+    tasks.matching { it.name ==~ /(pre|merge)${V}(Play|Open)(Release|Debug)(Build|Assets|JniLibFolders|NativeLibs)/ }.configureEach {
         dependsOn prepare
     }
-    // out/nina-pocket-<variant>.apk: the name the README, CI and Obtainium's filter know
-    def copy = tasks.register("ninaApk$V", Copy) {
-        group = 'nina'
-        from layout.buildDirectory.file("outputs/apk/$v/release/nina-pocket-$v-release.apk")
-        into 'out'
-        rename { "nina-pocket-${v}.apk" }
+    // out/nina-pocket-<apk>.apk: the names the README, CI and Obtainium's filters know (arm64 play keeps arm64's)
+    ['play', 'open'].each { store ->
+        if (v == 'arm32' && store == 'play') return
+        def S = store.capitalize()
+        def name = v == 'arm64' && store == 'open' ? 'arm64-open' : v
+        def copy = tasks.register("ninaApk$V$S", Copy) {
+            group = 'nina'
+            from layout.buildDirectory.file("outputs/apk/$v$S/release/nina-pocket-$v-$store-release.apk")
+            into 'out'
+            rename { "nina-pocket-${name}.apk" }
+        }
+        tasks.matching { it.name == "assemble${V}${S}Release" }.configureEach { finalizedBy copy }
     }
-    tasks.matching { it.name == "assemble${V}Release" }.configureEach { finalizedBy copy }
+}
+
+// arm32 is open only: no arm32 play variant
+androidComponents {
+    beforeVariants(selector().withFlavor(new kotlin.Pair('abi', 'arm32')).withFlavor(new kotlin.Pair('store', 'play'))) { it.enable = false }
 }

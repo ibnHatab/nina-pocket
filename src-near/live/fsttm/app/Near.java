@@ -116,22 +116,11 @@ final class Near {
         } catch (Exception e) { Log.w(TAG, "background: the service: " + e); } // Android 12+: not from behind; at her next opening
     }
 
-    /** scan: the place's QR read by Google's code scanner (its own screen, no camera permission of ours). */
+    /** scan: the place's QR read by the build's scanner (QRScan: Google's in the Play build, the phone's scanner app in
+     *  the open one), then paired. */
     static void scan(final Activity act) {
-        try {
-            com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(act,
-                    new com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions.Builder()
-                            .setBarcodeFormats(com.google.mlkit.vision.barcode.common.Barcode.FORMAT_QR_CODE).build())
-                    .startScan()
-                    .addOnSuccessListener(new com.google.android.gms.tasks.OnSuccessListener<com.google.mlkit.vision.barcode.common.Barcode>() {
-                        public void onSuccess(com.google.mlkit.vision.barcode.common.Barcode b) { ((MainActivity) act).nearDone(pair(act, b.getRawValue())); }
-                    })
-                    .addOnCanceledListener(new com.google.android.gms.tasks.OnCanceledListener() {
-                        public void onCanceled() { ((MainActivity) act).nearDone("not scanned"); }
-                    })
-                    .addOnFailureListener(new com.google.android.gms.tasks.OnFailureListener() {
-                        public void onFailure(Exception e) { ((MainActivity) act).nearDone("the scanner did not open (" + e.getMessage() + "): paste the code's text instead"); }
-                    });
-        } catch (Throwable e) { ((MainActivity) act).nearDone("no scanner on this phone: paste the code's text instead"); }
+        QRScan.scan(act, new QRScan.Done() {
+            public void scanned(String text, String why) { ((MainActivity) act).nearDone(text != null ? pair(act, text) : why); }
+        });
     }
 }

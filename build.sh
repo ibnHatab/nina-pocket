@@ -2,10 +2,12 @@
 # Nina Pocket's APK: gomobile bind (fsttm-live's bridge + Nina's package) and her files prepared here, then Gradle
 # (build.gradle: the Android Gradle plugin, the wrapper in gradle/) builds, signs and aligns the APK.
 #
-#   ./build.sh [arm32|arm64] [--install] [--legacy] [--prepare]     → out/nina-pocket-<variant>.apk
+#   ./build.sh [arm32|arm64|arm64-open] [--install] [--legacy] [--prepare]     → out/nina-pocket-<variant>.apk
 #
-# arm32: 32-bit ARM, Android 7.1+ (the Fire 7, LineageOS 14.1): minSdk 25, targetSdk 25.
-# arm64: 64-bit ARM, Android 8+ (newer phones): minSdk 26, targetSdk 34.
+# arm32: 32-bit ARM, Android 7.1+ (the Fire 7, LineageOS 14.1): minSdk 25, targetSdk 25; no Google Play services.
+# arm64: 64-bit ARM, Android 8+ (newer phones): minSdk 26, targetSdk 34; Google's sign-in and code scanner (Play).
+# arm64-open: arm64 without Google Play services (the open catalogues: IzzyOnDroid, F-Droid): the pairing QR read by
+#   the phone's own scanner app, no Google sign-in (as arm32).
 # --prepare: only what the APK is made of, in out/<variant>/ (Gradle's ninaPrepare<Variant> task runs this: the
 #   bridge's classes.jar and libraries, her assets).
 # --legacy: the build without Gradle (the SDK's aapt2, javac, d8, zipalign, apksigner), kept until the Gradle build
@@ -22,16 +24,19 @@
 # never a release), NINA_SIGNIN_JSON (Nina's Desktop sign-in client's JSON, put in the APK).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-variant=arm32 install= mode=gradle
+variant=arm32 store=Open install= mode=gradle
 for a in "$@"; do
   case "$a" in
-    arm32|arm64) variant=$a ;;
+    arm32) variant=$a ;;
+    arm64) variant=$a store=Play ;;
+    arm64-open) variant=arm64 store=Open apk=arm64-open ;;
     --install) install=1 ;;
     --legacy) mode=legacy ;;
     --prepare) mode=prepare ;;
-    *) echo "usage: ./build.sh [arm32|arm64] [--install] [--legacy] [--prepare]" >&2; exit 2 ;;
+    *) echo "usage: ./build.sh [arm32|arm64|arm64-open] [--install] [--legacy] [--prepare]" >&2; exit 2 ;;
   esac
 done
+apk=${apk:-$variant}   # out/nina-pocket-<apk>.apk
 case "$variant" in
   arm32) GOTARGET=android/arm   API=25 MIN=25 TARGET=25 ABI=armeabi-v7a CLANG=armv7a-linux-androideabi25 ;;
   arm64) GOTARGET=android/arm64 API=26 MIN=26 TARGET=34 ABI=arm64-v8a   CLANG=aarch64-linux-android26 ;;
@@ -46,9 +51,9 @@ export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
 if [ "$mode" = gradle ]; then
   if [ ! -x "${JAVA_HOME:-/nonexistent}/bin/java" ] && [ -x /opt/android-studio/jbr/bin/java ]; then export JAVA_HOME=/opt/android-studio/jbr; fi
   V=$(echo "${variant:0:1}" | tr a-z A-Z)${variant:1}
-  (cd "$here" && ./gradlew --console=plain -q "assemble${V}Release")   # → out/nina-pocket-<variant>.apk (ninaApk<Variant>)
-  ls -la "$here/out/nina-pocket-$variant.apk"
-  if [ -n "$install" ]; then adb install -r "$here/out/nina-pocket-$variant.apk"; fi
+  (cd "$here" && ./gradlew --console=plain -q "assemble${V}${store}Release")   # → out/nina-pocket-<apk>.apk (ninaApk<Variant><Store>)
+  ls -la "$here/out/nina-pocket-$apk.apk"
+  if [ -n "$install" ]; then adb install -r "$here/out/nina-pocket-$apk.apk"; fi
   exit 0
 fi
 
@@ -87,7 +92,8 @@ trap 'cp "$cache/go.mod.keep" "$MOD/go.mod"; cp "$cache/go.sum.keep" "$MOD/go.su
    -replace "github.com/nina-ai-dev/nina-live/mobile=$NINA/mobile" -replace "github.com/ggerganov/whisper.cpp/bindings/go=$NINA/mobile/whisper-stub" \
    -replace "github.com/nina-ai-dev/nina-google-plugin=$REPO_ROOT/nina-google-plugin" \
    -replace "github.com/nina-ai-dev/nina-ha-plugin=$REPO_ROOT/nina-ha-plugin" && go mod tidy > /dev/null 2>&1 || true)
-(cd "$MOD" && PATH="$HOME/go/bin:$PATH" "$gomobile" bind -target=$GOTARGET -androidapi $API -javapkg live.fsttm \
+# -s -w: no symbol table or DWARF in libgojni.so (its stack traces keep their function names)
+(cd "$MOD" && PATH="$HOME/go/bin:$PATH" "$gomobile" bind -target=$GOTARGET -androidapi $API -javapkg live.fsttm -ldflags "-s -w" \
   -o "$out/bridge.aar" github.com/nina-ai-dev/fsttm-live/pkg/mobile github.com/nina-ai-dev/nina-live/mobile)
 (cd "$out" && unzip -q -o bridge.aar classes.jar "jni/$ABI/*" && cp jni/$ABI/*.so "apk/lib/$ABI/")
 # the wake word (arm64 only; the user, 2026-11-30: no reason for it on older 32-bit devices): openWakeWord's models
