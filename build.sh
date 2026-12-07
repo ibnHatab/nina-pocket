@@ -69,12 +69,15 @@ gomobile=$(command -v gomobile || echo "$HOME/go/bin/gomobile")
 prepare() {
 echo "== libmetis_rt ($ABI)"
 rt="$METIS_LANG_DIR/runtime"
-"$TC/$CLANG-clang++" -std=c++17 -O2 -fPIC -I"$rt/include" -I"$rt/c" -c "$rt/c/metis_rt.cpp" -o "$cache/metis_rt.o"
+# reproducible (F-Droid verifies its build against ours): no path of this machine in the libraries; Go's -trimpath and an
+# empty build id, the C and C++ sources' paths mapped to fixed names
+PREFIX_MAP="-ffile-prefix-map=$REPO_ROOT=/src -ffile-prefix-map=$here=/src/nina-pocket -ffile-prefix-map=$(cd -P "$REPO_ROOT" && pwd)=/src"
+"$TC/$CLANG-clang++" -std=c++17 -O2 -fPIC $PREFIX_MAP -I"$rt/include" -I"$rt/c" -c "$rt/c/metis_rt.cpp" -o "$cache/metis_rt.o"
 "$TC/llvm-ar" rcs "$cache/libmetis_rt.a" "$cache/metis_rt.o"
 # -lm: libc++ and the runtime use libm (Android 7's libc still exported pow; Android 17's does not: the
 # Pixel 7 refused the library, "cannot locate symbol pow"); 16 KB pages: Android 15+ devices may use
 # them, and warn about (or refuse) a library aligned for 4 KB
-export CGO_CFLAGS="-I$rt/c" CGO_LDFLAGS="-L$cache -lmetis_rt -lc++_static -lc++abi -lm -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384"
+export CGO_CFLAGS="-I$rt/c $PREFIX_MAP" CGO_LDFLAGS="-L$cache -lmetis_rt -lc++_static -lc++abi -lm -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384"
 
 echo "== gomobile bind ($GOTARGET, API $API)"
 # Nina's package is nina-live's mobile/ (its own module: one package, the app's and nina-local's), bound from this repo's
@@ -88,12 +91,16 @@ for r in fsttm-live nina-live nina-google-plugin nina-ha-plugin; do
 done
 cp "$MOD/go.mod" "$cache/go.mod.keep"; cp "$MOD/go.sum" "$cache/go.sum.keep"
 trap 'cp "$cache/go.mod.keep" "$MOD/go.mod"; cp "$cache/go.sum.keep" "$MOD/go.sum"' EXIT
-(cd "$MOD" && go mod edit -replace "github.com/nina-ai-dev/fsttm-live=$FSTTM" -replace "github.com/nina-ai-dev/nina-live=$NINA" \
-   -replace "github.com/nina-ai-dev/nina-live/mobile=$NINA/mobile" -replace "github.com/ggerganov/whisper.cpp/bindings/go=$NINA/mobile/whisper-stub" \
-   -replace "github.com/nina-ai-dev/nina-google-plugin=$REPO_ROOT/nina-google-plugin" \
-   -replace "github.com/nina-ai-dev/nina-ha-plugin=$REPO_ROOT/nina-ha-plugin" && go mod tidy > /dev/null 2>&1 || true)
+# the replaces through one fixed link to REPO_ROOT: Go records them in the library's build info (gomobile makes them
+# absolute), and a path of this machine would make two builds differ (reproducible: F-Droid compares its build with ours)
+R=/tmp/nina-pocket-root
+ln -sfn "$(cd -P "$REPO_ROOT" && pwd)" "$R"
+(cd "$MOD" && go mod edit -replace "github.com/nina-ai-dev/fsttm-live=$R/fsttm-live" -replace "github.com/nina-ai-dev/nina-live=$R/nina-live" \
+   -replace "github.com/nina-ai-dev/nina-live/mobile=$R/nina-live/mobile" -replace "github.com/ggerganov/whisper.cpp/bindings/go=$R/nina-live/mobile/whisper-stub" \
+   -replace "github.com/nina-ai-dev/nina-google-plugin=$R/nina-google-plugin" \
+   -replace "github.com/nina-ai-dev/nina-ha-plugin=$R/nina-ha-plugin" && go mod tidy > /dev/null 2>&1 || true)
 # -s -w: no symbol table or DWARF in libgojni.so (its stack traces keep their function names)
-(cd "$MOD" && PATH="$HOME/go/bin:$PATH" "$gomobile" bind -target=$GOTARGET -androidapi $API -javapkg live.fsttm -ldflags "-s -w" \
+(cd "$MOD" && PATH="$HOME/go/bin:$PATH" "$gomobile" bind -target=$GOTARGET -androidapi $API -javapkg live.fsttm -trimpath -ldflags "-s -w -buildid=" \
   -o "$out/bridge.aar" github.com/nina-ai-dev/fsttm-live/pkg/mobile github.com/nina-ai-dev/nina-live/mobile)
 (cd "$out" && unzip -q -o bridge.aar classes.jar "jni/$ABI/*" && cp jni/$ABI/*.so "apk/lib/$ABI/")
 # the wake word (arm64 only; the user, 2026-11-30: no reason for it on older 32-bit devices): openWakeWord's models
@@ -148,6 +155,9 @@ fi
 for old in "$NINA"/catalog/domains/build/home.image.v-*; do [ "$old" = "$NINA/catalog/domains/build/home.image.$gold" ] || rm -rf "$old"; done
 cp -rL "$NINA/catalog" "$out/assets/catalog"                    # -L: catalog/domains may be a link (the narratives' devices)
 rm -rf "$out/assets/catalog/tests" "$out/assets/catalog/deploy"
+# image.lock names the folders the image was built in (metisc): the runtime does not read it (metis-runtime ontolink),
+# and it would make two builds of the same rules differ
+find "$out/assets/catalog" -name image.lock -delete
 # her ontology (the gate of every composition with intent cards: without it she does not start, nina-live b24358a):
 # beside the narratives' devices on a desktop, put inside the catalog's domains here (core.ontologyOf looks there first)
 ont="$(cd -P "$NINA/catalog/domains" && cd .. && pwd)/ontology"

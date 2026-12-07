@@ -5,6 +5,8 @@
 #
 #   scripts/onnxruntime.sh [OUT_DIR]     → OUT_DIR/libonnxruntime.so (default out/onnxruntime)
 #
+# --no_telemetry: onnxruntime 1.32 builds Microsoft's telemetry client (1DS, cpp_client_telemetry) into native builds by
+# default; none here (her data stays on the device; F-Droid's policy too).
 # The operators: third_party/onnxruntime-ops.config, made from the models the APK carries (openWakeWord's melspectrogram
 # and embedding, her wake word, Silero VAD) by onnxruntime's tools/python/create_reduced_build_config.py. A model
 # needing another operator (a new wake word trained otherwise) fails at its session: make the config again from it.
@@ -30,9 +32,10 @@ if [ "${ORT_TOOLS:-}" != system ]; then
 fi
 (cd "$work/src" && python3 tools/ci_build/build.py --build_dir "$work/build" --config MinSizeRel --android \
   --android_sdk_path "$ANDROID_HOME" --android_ndk_path "$NDK" --android_abi arm64-v8a --android_api 26 \
-  --build_shared_lib --include_ops_by_config "$here/third_party/onnxruntime-ops.config" --disable_ml_ops \
+  --build_shared_lib --no_telemetry --include_ops_by_config "$here/third_party/onnxruntime-ops.config" --disable_ml_ops \
   --skip_tests --parallel ${ORT_JOBS:-} --cmake_generator Ninja --skip_submodule_sync --update --build \
-  --cmake_extra_defines onnxruntime_BUILD_UNIT_TESTS=OFF)
+  --cmake_extra_defines onnxruntime_BUILD_UNIT_TESTS=OFF \
+    "CMAKE_C_FLAGS=-ffile-prefix-map=$work=/ort" "CMAKE_CXX_FLAGS=-ffile-prefix-map=$work=/ort")   # reproducible: no path of this machine
 "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-unneeded \
   -o "$out/libonnxruntime.so" "$work/build/MinSizeRel/libonnxruntime.so"
 ls -la "$out/libonnxruntime.so"
