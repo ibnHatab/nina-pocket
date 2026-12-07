@@ -91,8 +91,11 @@ android {
         }
         // PlayAuth: Google's sign-in through Google Play services in arm64 (src-play/), none in arm32 (src-noplay/: the
         // Fire has no Google services); the Go side asks the app whether it is there (google.available)
-        arm32 { java.srcDirs = ['src-noplay'] }
-        arm64 { java.srcDirs = ['src-play'] }
+        // Near: this phone as a place's owner while near (pairing, the Bluetooth advertisement, the service that keeps
+        // her running, her words as a notification) in arm64 (src-near/, near/AndroidManifest.xml); left out of arm32
+        // (src-nonear/: the small devices get a subset, the maintainer 2026-12-07)
+        arm32 { java.srcDirs = ['src-noplay', 'src-nonear'] }
+        arm64 { java.srcDirs = ['src-play', 'src-near']; manifest.srcFile 'near/AndroidManifest.xml' }
         variants.each { v, abi ->
             getByName(v) {
                 res.srcDirs = []
@@ -156,6 +159,7 @@ base { archivesName = 'nina-pocket' }
 
 dependencies {
     arm64Implementation 'com.google.android.gms:play-services-auth:22.0.0' // AuthorizationClient (PlayAuth, src-play/)
+    arm64Implementation 'com.google.android.gms:play-services-code-scanner:16.1.0' // the pairing QR (Near.scan, src-near/)
 }
 
 tasks.withType(JavaCompile).configureEach { options.compilerArgs += ['-Xlint:-options'] }

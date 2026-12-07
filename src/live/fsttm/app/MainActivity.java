@@ -67,6 +67,13 @@ public class MainActivity extends Activity implements Speaker, Device {
         @JavascriptInterface public void rotate(final String to) {
             runOnUiThread(new Runnable() { public void run() { turn(to); }});
         }
+        // near: this phone paired with a place's Nina (Near; arm64 builds). near(): {available, places, state} for her
+        // Android card; nearPair(text): the pairing code's text, "" when done; nearScan(): its QR by the camera, the
+        // outcome in the page's event "nina-near"; nearUnpair(place): forgotten here
+        @JavascriptInterface public String near() { return Near.status(MainActivity.this); }
+        @JavascriptInterface public String nearPair(String text) { return Near.pair(MainActivity.this, text); }
+        @JavascriptInterface public void nearScan() { runOnUiThread(new Runnable() { public void run() { Near.scan(MainActivity.this); }}); }
+        @JavascriptInterface public void nearUnpair(String place) { Near.unpair(MainActivity.this, place); }
         @JavascriptInterface public boolean get(String name) {
             if ("radio".equals(name)) return radio != null; // playing or buffering: her card shows a stop button
             return "mic".equals(name) ? micOn : "voice".equals(name) && voiceOn;
@@ -184,6 +191,7 @@ public class MainActivity extends Activity implements Speaker, Device {
                 String p = Mobile.panel();
                 web.loadUrl(p);
                 watchDND(p);
+                Near.start(MainActivity.this); // paired with a place: its service (arm64 builds)
                 if (p.contains("/setup.html")) askNotifications(); // her setup's "Nina is setting up" (Android 13+)
             } else if (s.startsWith("error") || s.equals("stopped") || s.equals("no persona")) {
                 web.loadDataWithBaseURL(null, "<body style='background:#14100e;color:#e9ddd3;font:18px sans-serif;padding:24px'>"
@@ -289,8 +297,10 @@ public class MainActivity extends Activity implements Speaker, Device {
         f.delete();
     }
 
+    static volatile boolean front; // her screen is in front (NearService: her words go to its notification when not)
     @Override protected void onResume() {
         super.onResume();
+        front = true;
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1);
             return;
@@ -300,6 +310,14 @@ public class MainActivity extends Activity implements Speaker, Device {
 
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
         if (code == 1 && r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED) startMic();
+        if (code == 3) { Near.start(this); nearDone(""); } // Near.granted's question answered: her card shows how it stands
+    }
+
+    /** The outcome of a pairing by the camera, or of the Bluetooth question: her card's event "nina-near" (why: "" done). */
+    void nearDone(final String why) {
+        runOnUiThread(new Runnable() { public void run() {
+            if (web != null) web.evaluateJavascript("window.dispatchEvent(new CustomEvent('nina-near',{detail:" + JSONObject.quote(why) + "}))", null);
+        }});
     }
 
     /** Her setup's notification (SetupService) shown on Android 13+: asked once per start, with her setup's guide. */
@@ -317,6 +335,7 @@ public class MainActivity extends Activity implements Speaker, Device {
 
     @Override protected void onPause() {
         super.onPause();
+        front = false;
         listening = false; // the mic is off whenever she is not in front
         Mobile.listen(false);
     }
