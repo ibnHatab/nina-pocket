@@ -1,9 +1,9 @@
 {
   "format": "nina-android-intents/1",
-  "actions": 1,
+  "actions": 2,
   "tool": {
     "name": "android",
-    "description": "Open something on this device for the person: a web page (open_url), a web search, the dialer with a number (dial: it does not call), a text message or an email ready to send (sms, email: the person sends it), a place on the map or directions (map, navigate), the share sheet with a text (share), an app by its name (open_app), music in another app (play_search), the Clock app's alarm or timer when the person asks for the Clock app (clock_alarm, clock_timer; her own timers are home_timers), the alarms list (show_alarms), or a settings screen (settings: wifi, bluetooth, sound, display, apps, battery). Only when the person asks for it."
+    "description": "Open something on this device for the person: a web page (open_url), a web search, the dialer with a number (dial: it does not call), a text message or an email ready to send (sms, email: the person sends it), a place on the map or directions (map, navigate), the share sheet with a text (share), an app by its name (open_app), music in another app (play_search), the Clock app's alarm or timer when the person asks for the Clock app (clock_alarm, clock_timer; her own timers are home_timers), the alarms list (show_alarms), or a settings screen (settings: wifi, bluetooth, sound, display, apps, battery); and the audiobook in the audiobook player: it plays on (book_play: for \"continue the book\", \"play my book\"; then say one short word only: you go to sleep and the book plays), pauses (book_pause), goes a little back or forward (book_back, book_forward), to the next or previous file (book_next, book_previous). Only when the person asks for it."
   },
   "args": {
     "url": "open_url: the page's address (http or https)",
@@ -43,6 +43,12 @@
     "settings": {"args": ["which"], "action": "{which|pick}", "said": "the {which} settings",
       "pick": {"wifi": "android.settings.WIFI_SETTINGS", "bluetooth": "android.settings.BLUETOOTH_SETTINGS", "sound": "android.settings.SOUND_SETTINGS",
         "display": "android.settings.DISPLAY_SETTINGS", "apps": "android.settings.APPLICATION_SETTINGS", "battery": "android.intent.action.POWER_USAGE_SUMMARY",
-        "": "android.settings.SETTINGS"}}
+        "": "android.settings.SETTINGS"}},
+    "book_play": {"player": "play", "said": "the audiobook plays on once you are quiet"},
+    "book_pause": {"player": "pause", "said": "the audiobook is paused"},
+    "book_back": {"player": "back", "said": "the audiobook went a little back"},
+    "book_forward": {"player": "forward", "said": "the audiobook went a little forward"},
+    "book_next": {"player": "next", "said": "the audiobook's next file"},
+    "book_previous": {"player": "previous", "said": "the audiobook's previous file"}
   }
 }

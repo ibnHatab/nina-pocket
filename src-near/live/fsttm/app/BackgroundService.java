@@ -94,8 +94,8 @@ public class BackgroundService extends Service {
         Notification.Builder b = new Notification.Builder(this, CHANNEL);
         PendingIntent back = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE);
-        String what = (Near.background(this) ? (wakeWord ? "Listening for her name" : "Not listening: her wake word is off") : "")
-                + (places.isEmpty() ? "" : (Near.background(this) ? "; t" : "T") + "his phone is the owner's at " + places);
+        String what = (Near.listen(this) ? (wakeWord ? "Listening for her name" : "Not listening: her wake word is off") : "")
+                + (places.isEmpty() ? "" : (Near.listen(this) ? "; t" : "T") + "his phone is the owner's at " + places);
         return b.setContentTitle(text == null ? "Nina" : "Nina said")
                 .setContentText(text == null ? what : text)
                 .setStyle(text == null ? null : new Notification.BigTextStyle().bigText(text))
@@ -104,7 +104,7 @@ public class BackgroundService extends Service {
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         places = android.text.TextUtils.join(", ", Near.places(this).keySet());
-        boolean mic = Near.background(this) && checkSelfPermission("android.permission.RECORD_AUDIO") == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        boolean mic = Near.listen(this) && checkSelfPermission("android.permission.RECORD_AUDIO") == android.content.pm.PackageManager.PERMISSION_GRANTED;
         boolean ble = !places.isEmpty() && Near.permitted(this);
         if (!mic && !ble) { stopSelf(); return START_NOT_STICKY; }
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
@@ -145,6 +145,12 @@ public class BackgroundService extends Service {
                         continue;
                     }
                     if (line.contains("\"prefs\"")) { state(panel); continue; }
+                    // "Nina, stop" over another app's sound: her music rules know only her radio ("Nothing is on."), and the
+                    // sound that plays is the other app's: it is paused (a stopgap in the app, until her rules know this source)
+                    if (line.contains("\"ev\":\"tool\"") && line.contains("\"home_music\"") && line.contains("\"STOP\"") && line.contains("\"refused\"")) {
+                        MainActivity.stopOther();
+                        continue;
+                    }
                     if (!line.contains("\"reply_done\"")) continue;
                     JSONObject e = new JSONObject(line.substring(6));
                     String text = e.optString("said", "").trim();

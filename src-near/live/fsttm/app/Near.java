@@ -52,7 +52,7 @@ final class Near {
     static String status(Context c) {
         try {
             JSONObject o = new JSONObject().put("available", true).put("background", background(c))
-                    .put("listening", listening(c)).put("wake_word", BackgroundService.wakeWord).put("places", new JSONArray(places(c).keySet()));
+                    .put("listen", listen(c)).put("listening", listening(c)).put("wake_word", BackgroundService.wakeWord).put("places", new JSONArray(places(c).keySet()));
             BluetoothAdapter a = adapter(c);
             String state = places(c).isEmpty() ? "off"
                     : a == null ? "this phone has no Bluetooth"
@@ -74,7 +74,7 @@ final class Near {
         try { key = Base64.decode(p[3], Base64.URL_SAFE | Base64.NO_PADDING | Base64.NO_WRAP); }
         catch (IllegalArgumentException bad) { return "the key in this code is not one"; }
         if (key.length != 16) return "the key in this code is not one";
-        prefs(act).edit().putString("place." + p[2], p[3]).commit();
+        prefs(act).edit().putString("place." + p[2], p[3]).putBoolean("background", true).commit(); // paired: she runs in the background, to be heard there
         Log.i(TAG, "near: paired with " + p[2]);
         if (granted(act)) start(act);
         return "";
@@ -100,18 +100,28 @@ final class Near {
         return !ble;
     }
 
-    /** background: listening in the background is asked for (her Android card's switch; off until switched on). */
-    static boolean background(Context c) { return prefs(c).getBoolean("background", false); }
+    /** background: running in the background is asked for (her Android card's first switch): the service keeps her
+     *  going behind other apps (her words as a notification, this phone the owner's at a paired place); off, Android
+     *  may suspend her there. Until it was ever switched: on where a place is paired. */
+    static boolean background(Context c) { return prefs(c).getBoolean("background", !places(c).isEmpty()); }
     static void background(Context c, boolean on) { prefs(c).edit().putBoolean("background", on).commit(); start(c); }
-    /** listening: the mic may stay on with her screen not in front: asked for, the service on, her wake word in use. */
-    static boolean listening(Context c) { return background(c) && BackgroundService.running && BackgroundService.wakeWord; }
+    /** listen: listening in the background is asked for (the second switch; it needs the first): her wake word reaches
+     *  her behind other apps. Until it was ever switched: as "background" was when that one switch meant both. */
+    static boolean listen(Context c) { SharedPreferences p = prefs(c); return p.getBoolean("listen", p.getBoolean("background", false)); }
+    static void listen(Context c, boolean on) {
+        SharedPreferences.Editor e = prefs(c).edit().putBoolean("listen", on);
+        if (on) e.putBoolean("background", true);
+        e.commit(); start(c);
+    }
+    /** listening: the mic may stay on with her screen not in front: both asked for, the service on, her wake word in use. */
+    static boolean listening(Context c) { return background(c) && listen(c) && BackgroundService.running && BackgroundService.wakeWord; }
 
-    /** start: the service on when it is wanted (listening in the background, or a place paired), off when not; started
+    /** start: the service on when running in the background is asked for, off when not; started
      *  again when what it does changed. */
     static void start(Context c) {
         Context app = c.getApplicationContext();
         try {
-            if (!background(app) && (places(app).isEmpty() || !permitted(app))) { app.stopService(new Intent(app, BackgroundService.class)); return; }
+            if (!background(app)) { app.stopService(new Intent(app, BackgroundService.class)); return; }
             app.startForegroundService(new Intent(app, BackgroundService.class));
         } catch (Exception e) { Log.w(TAG, "background: the service: " + e); } // Android 12+: not from behind; at her next opening
     }

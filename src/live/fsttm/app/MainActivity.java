@@ -84,8 +84,8 @@ public class MainActivity extends Activity implements Speaker, Device {
                 if ("mic".equals(name)) {
                     micOn = on;
                     startMic();
-                } else if ("background".equals(name)) { // listening behind other apps (Near.background: arm64 builds)
-                    Near.background(MainActivity.this, on);
+                } else if ("background".equals(name) || "listen".equals(name)) { // running, and listening, behind other apps (Near: arm64 builds)
+                    if ("listen".equals(name)) Near.listen(MainActivity.this, on); else Near.background(MainActivity.this, on);
                     startMic();
                     return; // kept by Near
                 } else if ("radio".equals(name)) {
@@ -196,6 +196,7 @@ public class MainActivity extends Activity implements Speaker, Device {
                 String p = Mobile.panel();
                 web.loadUrl(p);
                 watchDND(p);
+                otherTick.removeCallbacks(otherPoll); otherTick.postDelayed(otherPoll, 3000); // another app's sound, told to her
                 Near.start(MainActivity.this); // paired with a place: its service (arm64 builds)
                 if (p.contains("/setup.html")) askNotifications(); // her setup's "Nina is setting up" (Android 13+)
             } else if (s.startsWith("error") || s.equals("stopped") || s.equals("no persona")) {
@@ -307,7 +308,6 @@ public class MainActivity extends Activity implements Speaker, Device {
         super.onResume();
         front = true;
         self = this;
-        giveWay(false);
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1);
             return;
@@ -355,7 +355,101 @@ public class MainActivity extends Activity implements Speaker, Device {
     volatile Object micToken;          // the running mic thread's; another, or none: that thread ends
     volatile boolean plainMic, herAwake;
     boolean focused;
-    final AudioManager.OnAudioFocusChangeListener focus = new AudioManager.OnAudioFocusChangeListener() { public void onAudioFocusChange(int f) { } };
+    final AudioManager.OnAudioFocusChangeListener focus = new AudioManager.OnAudioFocusChangeListener() { public void onAudioFocusChange(int f) {
+        // another app took the sound for good (a book started while she held it): hers no longer, asked for again at
+        // the next hush (the Pixel, 2026-12-07: she believed she still held it, and the book played over her)
+        if (f == AudioManager.AUDIOFOCUS_LOSS && focused) { focused = false; Log.i(TAG, "sound: another app took it"); }
+    } };
+
+    // ---- Another app's sound (a book, a podcast, music) is one of her sound sources (the user, 2026-12-07: "add book
+    // to sound sources, then nina has behavior to go to sleep and not listening to book"): told to her as a screen's
+    // video is (stage_audio: program audio: every turn needs her name, she sleeps after each reply), paused by the
+    // audio focus while she and the person talk (hush) and given back when she sleeps (continue).
+    static final String OTHER = "phone-player";
+    boolean otherOn;      // another app plays, or is paused by her hush
+    long otherTold;       // when she was last told (again every 30 s while it plays: a screen's report goes stale)
+    boolean playAfter;    // the book is to play on once she gives the sound back
+    final android.os.Handler otherTick = new android.os.Handler(android.os.Looper.getMainLooper());
+    final Runnable otherPoll = new Runnable() { public void run() {
+        try {
+            AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+            boolean own = radio != null && radioStarted && hushedUrl == null; // her own radio is music too
+            boolean on = focused || (am.isMusicActive() && !own);
+            long now = System.currentTimeMillis();
+            if (on != otherOn || (on && now - otherTold > 30000)) {
+                if (on != otherOn) Log.i(TAG, "sound: another app " + (on ? "plays" : "is quiet"));
+                boolean changed = on != otherOn;
+                otherOn = on; otherTold = now;
+                if (changed) startMic();
+                tellPanel("stage_audio", OTHER + (on ? " on" : " off"));
+            }
+        } catch (Exception e) { Log.w(TAG, "sound: " + e); }
+        otherTick.postDelayed(this, 2000);
+    }};
+
+    /** tellPanel: an action for her (her panel's /api/do), off the UI thread; a failure is only logged. */
+    static void tellPanel(final String action, final String arg) {
+        final String panel = dndPanel;
+        if (panel == null) return;
+        new Thread(new Runnable() { public void run() {
+            try {
+                java.net.HttpURLConnection h = (java.net.HttpURLConnection) new java.net.URL(panel + "/api/do").openConnection();
+                h.setRequestMethod("POST");
+                h.setRequestProperty("Content-Type", "application/json");
+                h.setConnectTimeout(3000); h.setReadTimeout(5000);
+                h.setDoOutput(true);
+                h.getOutputStream().write(new JSONObject().put("action", action).put("arg", arg).toString().getBytes("UTF-8"));
+                int code = h.getResponseCode();
+                if (code != 200) Log.w(TAG, action + " " + arg + ": " + code);
+                h.disconnect();
+            } catch (Exception e) { Log.w(TAG, action + " " + arg + ": " + e); }
+        }}).start();
+    }
+
+    // The audiobook player she can drive (Smart AudioBook Player: its service takes these actions).
+    static final String BOOK = "ak.alizandro.smartaudiobookplayer";
+    static String bookAction(String what) {
+        switch (what) {
+            case "play": return "ActionPlay";
+            case "pause": return "ActionPause";
+            case "back": return "ActionRewindSmall";
+            case "forward": return "ActionFwdSmall";
+            case "next": return "ActionNextFile";
+            case "previous": return "ActionPrevFile";
+        }
+        return null;
+    }
+
+    /** player: the audiobook player does what (play, pause, back, forward, next, previous). Play while she holds the
+     *  sound (it is paused for the talk) waits until she gives it back: she sleeps after her reply, and it plays on. */
+    String player(final String what) {
+        final String act = bookAction(what);
+        if (act == null) return err("the player: play, pause, back, forward, next or previous");
+        try { getPackageManager().getPackageInfo(BOOK, 0); }
+        catch (Exception e) { return err("Smart AudioBook Player is not on this device"); }
+        if ("play".equals(what) && focused) { playAfter = true; return ok("it plays on when you are asleep: say only a word"); }
+        if ("pause".equals(what)) {
+            playAfter = false;
+            // paused for the talk by her transient hold of the sound, the book would play on when she gives it back:
+            // she takes the sound for good first, so that it stays paused (the Pixel, 2026-12-07)
+            if (focused) try {
+                ((AudioManager) getSystemService(AUDIO_SERVICE)).requestAudioFocus(focus, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN);
+            } catch (Exception e) { Log.w(TAG, "audio focus", e); }
+        }
+        return bookDo(act);
+    }
+
+    String bookDo(String act) {
+        Intent i = new Intent(BOOK + "." + act).setPackage(BOOK);
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+        } catch (Exception first) {
+            try { startService(i); }
+            catch (Exception e) { Log.w(TAG, "book " + act + ": " + e); return err("the audiobook player did not take it: " + e.getClass().getSimpleName()); }
+        }
+        Log.i(TAG, "book: " + act);
+        return ok(act);
+    }
 
     boolean headset() {
         if (android.os.Build.VERSION.SDK_INT < 23) return false;
@@ -374,8 +468,12 @@ public class MainActivity extends Activity implements Speaker, Device {
     void startMic() {
         if (!micOn || (!front && !Near.listening(this))) { stopMic(); return; }
         boolean plain = front ? false : !herAwake || headset();
-        if (listening && plainMic == plain) return;
+        // behind, asleep, while another app plays (a book): the echo-cancelling source without the call's mode, so that
+        // her name is heard over the phone's own speaker and the book sounds as it did
+        boolean cancel = plain && otherOn && !headset();
+        if (listening && plainMic == plain && cancelMic == cancel) return;
         stopMic();
+        cancelMic = cancel;
         runMic(plain);
     }
 
@@ -394,9 +492,15 @@ public class MainActivity extends Activity implements Speaker, Device {
         if (a == null) return;
         a.runOnUiThread(new Runnable() { public void run() {
             a.herAwake = now;
-            a.giveWay(now && !front && Near.listening(a));
+            if (!now) a.giveWay(false); // asleep: the other app's sound is its own again (hush took it)
             a.startMic();
         }});
+    }
+
+    /** stopOther: the person stopped "the radio" while the sound is another app's: the audiobook player pauses. */
+    static void stopOther() {
+        final MainActivity a = self;
+        if (a != null) a.runOnUiThread(new Runnable() { public void run() { if (a.otherOn) Log.i(TAG, "sound: stopped by the person: " + a.player("pause")); }});
     }
 
     /** backgroundChanged: listening in the background was switched, or her wake word: the mic as it should be now. */
@@ -412,11 +516,19 @@ public class MainActivity extends Activity implements Speaker, Device {
             if (on) am.requestAudioFocus(focus, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT);
             else am.abandonAudioFocus(focus);
             focused = on;
-            Log.i(TAG, "background: the other app's sound " + (on ? "gives way" : "is its own again"));
+            Log.i(TAG, "sound: the other app's " + (on ? "gives way" : "is its own again"));
+            if (!on && playAfter) { // the book she was asked to play on: now, unless the focus coming back started it
+                playAfter = false;
+                otherTick.postDelayed(new Runnable() { public void run() {
+                    if (!((AudioManager) getSystemService(AUDIO_SERVICE)).isMusicActive()) bookDo("ActionPlay");
+                }}, 700);
+            }
         } catch (Exception e) { Log.w(TAG, "audio focus", e); }
     }
 
+    boolean cancelMic; // the plain mic with the echo canceller (another app's sound)
     void runMic(final boolean plain) {
+        final boolean cancel = cancelMic;
         final Object token = new Object();
         micToken = token;
         plainMic = plain;
@@ -425,7 +537,7 @@ public class MainActivity extends Activity implements Speaker, Device {
         mic = new Thread(new Runnable() { public void run() {
             int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
             // VOICE_COMMUNICATION: the platform's echo cancelling and noise suppression
-            AudioRecord ar = new AudioRecord(plain ? MediaRecorder.AudioSource.VOICE_RECOGNITION : MediaRecorder.AudioSource.VOICE_COMMUNICATION, RATE,
+            AudioRecord ar = new AudioRecord(plain && !cancel ? MediaRecorder.AudioSource.VOICE_RECOGNITION : MediaRecorder.AudioSource.VOICE_COMMUNICATION, RATE,
                     AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min, RATE));
             if (!plain) callMode(true);
             // the echo canceller and noise suppressor on this recording, where the device has them (the source asks for
@@ -433,16 +545,18 @@ public class MainActivity extends Activity implements Speaker, Device {
             android.media.audiofx.AcousticEchoCanceler aec = null;
             android.media.audiofx.NoiseSuppressor ns = null;
             try {
-                if (!plain && android.media.audiofx.AcousticEchoCanceler.isAvailable()) {
+                if ((!plain || cancel) && android.media.audiofx.AcousticEchoCanceler.isAvailable()) {
                     aec = android.media.audiofx.AcousticEchoCanceler.create(ar.getAudioSessionId());
                     if (aec != null) aec.setEnabled(true);
                 }
-                if (android.media.audiofx.NoiseSuppressor.isAvailable()) {
+                // no noise suppressor on the plain mic: it is her wake word's, and a suppressor eats a word's first sound
+                // after a silence (the Pixel, 2026-12-07: a bare "Nina" missed where "Hey Nina" woke her)
+                if (!plain && android.media.audiofx.NoiseSuppressor.isAvailable()) {
                     ns = android.media.audiofx.NoiseSuppressor.create(ar.getAudioSessionId());
                     if (ns != null) ns.setEnabled(true);
                 }
             } catch (Exception e) { Log.w(TAG, "echo canceller", e); }
-            Log.i(TAG, "mic: " + (plain ? "plain" : "the call's") + ", echo canceller " + (aec != null && aec.getEnabled() ? "on" : "none") + ", noise suppressor " + (ns != null && ns.getEnabled() ? "on" : "none"));
+            Log.i(TAG, "mic: " + (plain ? cancel ? "plain, over another app's sound" : "plain" : "the call's") + ", echo canceller " + (aec != null && aec.getEnabled() ? "on" : "none") + ", noise suppressor " + (ns != null && ns.getEnabled() ? "on" : "none"));
             byte[] buf = new byte[RATE / 50 * 2]; // 20 ms
             try {
                 ar.startRecording();
@@ -534,6 +648,14 @@ public class MainActivity extends Activity implements Speaker, Device {
                     return ok("volume");
                 case "intent.build": // the Android plugin's tool (nina/android.go, its table): an allow-listed action only
                     return buildIntent(a);
+                case "player": { // the audiobook player beside her (the Android plugin's book_* intents)
+                    final String what = a.optString("do");
+                    if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) return player(what);
+                    final String[] out = new String[1];
+                    final java.util.concurrent.CountDownLatch l = new java.util.concurrent.CountDownLatch(1);
+                    runOnUiThread(new Runnable() { public void run() { out[0] = player(what); l.countDown(); }});
+                    return l.await(3, java.util.concurrent.TimeUnit.SECONDS) ? out[0] : err("the app is busy");
+                }
                 case "app.open": // an app by its label
                     return openApp(a.optString("name"));
                 case "alarm.set": {
@@ -741,6 +863,7 @@ public class MainActivity extends Activity implements Speaker, Device {
     /** Speaker: her name heard, or the person speaking to her: the radio pauses (not stops), remembered. */
     @Override public void hush() {
         runOnUiThread(new Runnable() { public void run() {
+            if (otherOn && !focused) giveWay(true); // another app's sound (a book) pauses for the talk
             if (hushedUrl != null || radio == null || radioUrl == null) return; // hushed already, or nothing plays
             hushedUrl = radioUrl; hushedGen = radioGen; hushedAt = System.currentTimeMillis();
             if (!radioStarted) { hushPending = true; Log.i(TAG, "radio hushed while loading"); return; }
@@ -752,6 +875,7 @@ public class MainActivity extends Activity implements Speaker, Device {
     /** Speaker: she sleeps again: the radio paused at hush plays on, if nothing stopped or changed it since. */
     @Override public void continue_() {
         runOnUiThread(new Runnable() { public void run() {
+            giveWay(false); // the other app's sound plays on
             String url = hushedUrl;
             hushedUrl = null;
             boolean pending = hushPending;

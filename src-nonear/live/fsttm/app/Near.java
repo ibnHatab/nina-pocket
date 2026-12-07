@@ -14,5 +14,6 @@ final class Near {
     static void granted(Activity a) { }
     static boolean background(Context c) { return false; }
     static void background(Context c, boolean on) { }
+    static void listen(Context c, boolean on) { }
     static boolean listening(Context c) { return false; }
 }
