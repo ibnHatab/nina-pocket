@@ -132,6 +132,7 @@ if [ "$variant" = arm64 ]; then
   SV_SHA=9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6
   SV="$HOME/.cache/nina-pocket/silero_vad.onnx"
   if [ ! -s "$SV" ]; then
+    mkdir -p "$(dirname "$SV")"   # a fresh machine (F-Droid's build server) has no cache folder yet
     curl -fsSL -o "$SV.part" "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx"
     echo "$SV_SHA  $SV.part" | sha256sum -c --quiet - || { rm -f "$SV.part"; echo "silero_vad.onnx: not the pinned sha256" >&2; exit 1; }
     mv "$SV.part" "$SV"
