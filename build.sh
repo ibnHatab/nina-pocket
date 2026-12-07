@@ -111,6 +111,9 @@ if [ "$variant" = arm64 ]; then
   fi
   echo "$ORT_SHA1  $ORT_AAR" | sha1sum -c --quiet - || { echo "onnxruntime-android $ORT_V: the cached AAR is not the pinned sha1 (delete $ORT_AAR)" >&2; exit 1; }
   (cd "$out" && unzip -q -o -j "$ORT_AAR" "jni/$ABI/libonnxruntime.so" -d "apk/lib/$ABI/")
+  # ORT_SO: a reduced runtime in its place (scripts/onnxruntime.sh: only the operators her voice models use, 14 MB
+  # instead of 36), the same version
+  if [ -n "${ORT_SO:-}" ]; then install -m 644 "$ORT_SO" "$out/apk/lib/$ABI/libonnxruntime.so"; echo "   (onnxruntime: $ORT_SO)"; fi
   mkdir -p "$out/assets/models/oww" && cp "$REPO_ROOT/fsttm-live/models/oww/"*.onnx "$out/assets/models/oww/"
   mkdir -p "$out/assets/licenses" && cp "$here/third_party/onnxruntime-LICENSE.txt" "$out/assets/licenses/"   # MIT: its notice ships with it
   # the noise filter (prefs.noise_filter; the user, 2026-11-30): Silero VAD v4 in the same runtime (fsttm-live
@@ -164,6 +167,17 @@ else
 fi
 cp -rL "$ACASA/ha-ui/www/nina" "$out/assets/nina-ui"
 rm -f "$out/assets/nina-ui"/_test-* "$out/assets/nina-ui/parallax-test.html"
+# her faces and scenes re-encoded for a phone (the maintainer, 2026-12-07: the APK under IzzyOnDroid's 30 MB): WebP
+# quality 72, the same pixels in size (acasa's originals are quality ~90: 8.9 -> about 4.5 MB); without cwebp, as they are
+if command -v cwebp > /dev/null && command -v dwebp > /dev/null; then
+  find "$out/assets/nina-ui/personas" "$out/assets/nina-ui/scenes" -name '*.webp' 2>/dev/null | while read -r f; do
+    dwebp -quiet "$f" -o "$cache/w.png" && cwebp -quiet -q 72 -m 6 "$cache/w.png" -o "$cache/w.webp" &&
+      [ "$(stat -c%s "$cache/w.webp")" -lt "$(stat -c%s "$f")" ] && mv "$cache/w.webp" "$f" || true
+  done || true
+  rm -f "$cache/w.png" "$cache/w.webp"
+else
+  echo "   (no cwebp/dwebp: her faces and scenes as acasa has them)"
+fi
 # her plugins' cards (nina-live docs/design/plugin-cards.md): each plugin's plugin.yaml and web/, in plugins/<repo>/
 # (the phone's nina.yaml lists those it uses); a plugin not checked out beside is left out
 for p in nina-google-plugin nina-ha-plugin; do
