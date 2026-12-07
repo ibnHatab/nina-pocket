@@ -1,0 +1,17 @@
+Nina is a persistent voice companion. Nina Pocket puts her on your phone: you talk, she answers in her own voice, and she does things on the phone for you.
+
+<b>What she does</b>
+<ul>
+<li>Conversation by voice, with her face on the screen while she speaks.</li>
+<li>Timers and alarms through your Clock app, and a radio in the app's own player.</li>
+<li>Her rules run on the phone: what she may do, and when she should ask first, is decided on the device.</li>
+<li>Her wake word: say "Hey Nina" and she listens (64-bit phones). The wake word and the speech detector run on the phone.</li>
+<li>Paired with a Nina at home or in an office, this phone tells that Nina its owner is near.</li>
+</ul>
+
+<b>What she needs</b>
+Her voice is Google's Gemini Live: you need your own Gemini API key (Google AI Studio), typed on the start page. It stays on the phone. What you say to her goes to Google's Gemini service to be understood and answered.
+
+This build uses no Google Play services. The pairing QR code is read by your phone's own scanner app (Binary Eye, for one), or you paste its text.
+
+Source code: Nina Pocket, nina-live, fsttm-live and the Metis language, all Apache-2.0.
