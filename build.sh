@@ -217,7 +217,7 @@ for p in nina-google-plugin nina-ha-plugin; do
   [ -n "$wasm" ] || continue
   [ -n "$cmd" ] || { echo "$p: plugin.yaml names $wasm but has no cmd/*-module" >&2; exit 1; }
   mkdir -p "$out/assets/plugins/$p/bin"
-  (cd "$REPO_ROOT/$p" && GOOS=wasip1 GOARCH=wasm CGO_ENABLED=0 GOFLAGS=-mod=mod go build -buildmode=c-shared -trimpath \
+  (cd "$REPO_ROOT/$p" && GOOS=wasip1 GOARCH=wasm CGO_ENABLED=0 GOFLAGS=-mod=readonly go build -buildmode=c-shared -trimpath \
      -ldflags "-s -w -buildid=" -o "$out/assets/plugins/$p/bin/$wasm" "./$cmd")
   echo "   $p: bin/$wasm ($(stat -c %s "$out/assets/plugins/$p/bin/$wasm") bytes, $(git -C "$REPO_ROOT/$p" log --oneline -1 | cut -c1-7))"
 done
