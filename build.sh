@@ -14,8 +14,8 @@
 #   is proven; it has no Google Play services sign-in (src-noplay/).
 #
 # The checkouts beside this one (REPO_ROOT, default ..): fsttm-live (the bridge, pkg/mobile),
-# nina-live (Nina: prompts/, catalog/, and her package in the app: mobile/, its own module), nina-google-plugin,
-# nina-ha-plugin, acasa (her face: ha-ui/www/nina); nina/ here is only the bind module (bind.go: what is bound),
+# nina-live (Nina: prompts/, catalog/, and her package in the app: mobile/, its own module), nina-google-plugin and
+# nina-ha-plugin (their manifests, cards and WASM modules), acasa (her face: ha-ui/www/nina); nina/ here is only the bind module (bind.go: what is bound),
 # perotheia-packages/metis-lang (libmetis_rt; metisc when the catalog's image is not built).
 # Env: ANDROID_HOME (~/Android/Sdk), ANDROID_NDK_HOME (its newest ndk), JAVA_HOME (Gradle's JDK 17+; default Android
 # Studio's /opt/android-studio/jbr when there), KEYSTORE / KEYSTORE_PASS / KEY_ALIAS (Gradle: else
@@ -81,13 +81,19 @@ export CGO_CFLAGS="-I$rt/c $PREFIX_MAP" CGO_LDFLAGS="-L$cache -lmetis_rt -lc++_s
 
 echo "== gomobile bind ($GOTARGET, API $API)"
 # Nina's package is nina-live's mobile/ (its own module: one package, the app's and nina-local's), bound from this repo's
-# nina/ (the bind module: it requires nina-live/mobile, fsttm-live, nina-google-plugin and nina-ha-plugin, whose
-# checkouts sit beside this one; go.mod replaces them by ../../<repo>). gomobile reads go.mod's replaces, not a
-# go.work; a REPO_ROOT elsewhere gets its own for the build only (go.mod and go.sum restored on exit)
+# nina/ (the bind module: it requires nina-live/mobile and fsttm-live, whose checkouts sit beside this one; go.mod
+# replaces them by ../../<repo>). Her plugins are not linked (nina-live's plugin-unification, 2026-12-08: WASM modules,
+# the same .wasm as on a desktop, below); a nina-live whose mobile/ still links nina-google-plugin and nina-ha-plugin
+# gets their checkouts replaced as before when they are beside. gomobile reads go.mod's replaces, not a go.work; a
+# REPO_ROOT elsewhere gets its own for the build only (go.mod and go.sum restored on exit)
 export GOWORK=off GOTOOLCHAIN="${GOTOOLCHAIN_BIND:-go1.26.11}"
 MOD="$here/nina"
-for r in fsttm-live nina-live nina-google-plugin nina-ha-plugin; do
+for r in fsttm-live nina-live; do
   [ -f "$REPO_ROOT/$r/go.mod" ] || { echo "no $r beside nina-pocket ($REPO_ROOT/$r): git clone git@github.com:nina-ai-dev/$r.git" >&2; exit 1; }
+done
+plugrep=()
+for r in nina-google-plugin nina-ha-plugin; do
+  [ -f "$REPO_ROOT/$r/go.mod" ] && plugrep+=(-replace "github.com/nina-ai-dev/$r=/tmp/nina-pocket-root/$r")
 done
 cp "$MOD/go.mod" "$cache/go.mod.keep"; cp "$MOD/go.sum" "$cache/go.sum.keep"
 trap 'cp "$cache/go.mod.keep" "$MOD/go.mod"; cp "$cache/go.sum.keep" "$MOD/go.sum"' EXIT
@@ -97,8 +103,7 @@ R=/tmp/nina-pocket-root
 ln -sfn "$(cd -P "$REPO_ROOT" && pwd)" "$R"
 (cd "$MOD" && go mod edit -replace "github.com/nina-ai-dev/fsttm-live=$R/fsttm-live" -replace "github.com/nina-ai-dev/nina-live=$R/nina-live" \
    -replace "github.com/nina-ai-dev/nina-live/mobile=$R/nina-live/mobile" -replace "github.com/ggerganov/whisper.cpp/bindings/go=$R/nina-live/mobile/whisper-stub" \
-   -replace "github.com/nina-ai-dev/nina-google-plugin=$R/nina-google-plugin" \
-   -replace "github.com/nina-ai-dev/nina-ha-plugin=$R/nina-ha-plugin" && go mod tidy > /dev/null 2>&1 || true)
+   "${plugrep[@]}" && go mod tidy > /dev/null 2>&1 || true)
 # -s -w: no symbol table or DWARF in libgojni.so (its stack traces keep their function names)
 # gomobile compiles its Java glue with the javac on PATH: JAVA_HOME's first (JDK 21, as F-Droid's build server and CI),
 # since javac 17 and 21 write different class files and the APK would not be F-Droid's byte for byte (2026-12-08:
@@ -198,12 +203,23 @@ if command -v cwebp > /dev/null && command -v dwebp > /dev/null; then
 else
   echo "   (no cwebp/dwebp: her faces and scenes as acasa has them)"
 fi
-# her plugins' cards (nina-live docs/design/plugin-cards.md): each plugin's plugin.yaml and web/, in plugins/<repo>/
-# (the phone's nina.yaml lists those it uses); a plugin not checked out beside is left out
+# her plugins (nina-live docs/design/plugin-cards.md, plugin-unification.md): each plugin's plugin.yaml, web/ and its
+# WASM module, in plugins/<repo>/ (the phone's nina.yaml lists those it uses); a plugin not checked out beside is left
+# out. The module (plugin.yaml's module: wasm:, built from its cmd/*-module) goes to bin/, as her marketplace installs
+# it: built here from the checkout with this Go (wasip1; reproducible: -trimpath, no build id), so F-Droid builds it
+# from source too. Without it the plugin's module is not started (Pixel, 2026-12-08: "no nina-google.wasm in its bin/").
 for p in nina-google-plugin nina-ha-plugin; do
   [ -f "$REPO_ROOT/$p/plugin.yaml" ] || continue
   mkdir -p "$out/assets/plugins/$p" && cp "$REPO_ROOT/$p/plugin.yaml" "$out/assets/plugins/$p/"
   [ -d "$REPO_ROOT/$p/web" ] && cp -r "$REPO_ROOT/$p/web" "$out/assets/plugins/$p/"
+  wasm=$(sed -n '/^module:/,/^[^ #]/s/^  wasm: *\([A-Za-z0-9._-]*\.wasm\).*/\1/p' "$REPO_ROOT/$p/plugin.yaml" | head -1)
+  cmd=$(cd "$REPO_ROOT/$p" && ls -d cmd/*-module 2>/dev/null | head -1)
+  [ -n "$wasm" ] || continue
+  [ -n "$cmd" ] || { echo "$p: plugin.yaml names $wasm but has no cmd/*-module" >&2; exit 1; }
+  mkdir -p "$out/assets/plugins/$p/bin"
+  (cd "$REPO_ROOT/$p" && GOOS=wasip1 GOARCH=wasm CGO_ENABLED=0 GOFLAGS=-mod=mod go build -buildmode=c-shared -trimpath \
+     -ldflags "-s -w -buildid=" -o "$out/assets/plugins/$p/bin/$wasm" "./$cmd")
+  echo "   $p: bin/$wasm ($(stat -c %s "$out/assets/plugins/$p/bin/$wasm") bytes, $(git -C "$REPO_ROOT/$p" log --oneline -1 | cut -c1-7))"
 done
 # the app's own plugin, nina-android: its data part (plugin/: the intent table), the copy used until the marketplace's
 # is installed (nina-live mobile/android.go reads the installed one first)
