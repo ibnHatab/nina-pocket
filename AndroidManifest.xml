@@ -12,6 +12,8 @@
   <!-- her setup kept running while the person is in the browser or while she makes their projects (SetupService) -->
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
+  <!-- her messaging channels (WhatsApp) kept online while linked (OnlineService) -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING"/>
   <uses-permission android:name="android.permission.WAKE_LOCK"/>
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>  <!-- the Android plugin: the Clock app's alarm and timer intents -->
   <!-- the device's text-to-speech service (her setup's narration; Android 11+ needs it declared) -->
@@ -41,6 +43,8 @@
     </activity>
     <!-- her setup kept running (PROTOTYPE s-5621d2ba): on while a step works out of the app's sight, off after -->
     <service android:name="live.fsttm.app.SetupService" android:exported="false" android:foregroundServiceType="dataSync"/>
+    <!-- her messaging channels kept online while one is linked (OnlineService): remoteMessaging, dataSync before Android 14 -->
+    <service android:name="live.fsttm.app.OnlineService" android:exported="false" android:foregroundServiceType="remoteMessaging|dataSync"/>
     <!-- her app started again from the front (her setup's Restart): a process of its own, no screen of its own -->
     <activity android:name="live.fsttm.app.Restarter" android:process=":restart" android:exported="false"
               android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true"/>

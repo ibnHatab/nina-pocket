@@ -682,6 +682,9 @@ public class MainActivity extends Activity implements Speaker, Device {
                 case "app.busy": // her setup works out of the app's sight: kept running (SetupService), or no longer
                     SetupService.busy(this, a.optBoolean("on"), a.optString("why"));
                     return ok(a.optBoolean("on") ? "kept running" : "released");
+                case "app.online": // one of her messaging channels linked: kept online (OnlineService), or no longer
+                    OnlineService.online(this, a.optBoolean("on"), a.optString("why"));
+                    return ok(a.optBoolean("on") ? "online" : "offline");
                 case "app.restart": { // her setup wrote what she reads at her start: the app starts again (Restarter, from the front)
                     final Intent i = new Intent(getApplicationContext(), Restarter.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             .putExtra("pid", android.os.Process.myPid());
