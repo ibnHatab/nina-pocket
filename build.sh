@@ -212,8 +212,8 @@ for p in nina-google-plugin nina-ha-plugin; do
   [ -f "$REPO_ROOT/$p/plugin.yaml" ] || continue
   mkdir -p "$out/assets/plugins/$p" && cp "$REPO_ROOT/$p/plugin.yaml" "$out/assets/plugins/$p/"
   [ -d "$REPO_ROOT/$p/web" ] && cp -r "$REPO_ROOT/$p/web" "$out/assets/plugins/$p/"
-  wasm=$(sed -n '/^module:/,/^[^ #]/s/^  wasm: *\([A-Za-z0-9._-]*\.wasm\).*/\1/p' "$REPO_ROOT/$p/plugin.yaml" | head -1)
-  cmd=$(cd "$REPO_ROOT/$p" && ls -d cmd/*-module 2>/dev/null | head -1)
+  wasm=$(sed -n '/^module:/,/^[^ #]/s/^  wasm: *\([A-Za-z0-9._-]*\.wasm\).*/\1/p' "$REPO_ROOT/$p/plugin.yaml" | head -1 || true)
+  cmd=$(cd "$REPO_ROOT/$p" && ls -d cmd/*-module 2>/dev/null | head -1 || true)
   [ -n "$wasm" ] || continue
   [ -n "$cmd" ] || { echo "$p: plugin.yaml names $wasm but has no cmd/*-module" >&2; exit 1; }
   mkdir -p "$out/assets/plugins/$p/bin"
