@@ -162,9 +162,14 @@ final class PlayAuth {
         String id;
         synchronized (PlayAuth.class) { id = pending; pending = null; }
         if (id == null) return true;
-        if (result != Activity.RESULT_OK || data == null) { done(id, error("canceled", "the consent screen was closed")); return true; }
+        if (data == null) { done(id, error("canceled", "the consent screen was closed")); return true; }
+        // not OK with a result: Google's refusal, not the person's (the maintainer's Pixel, 2026-12-09: a debug build's
+        // key not registered for Nina's Android client, UNREGISTERED_ON_API_CONSOLE): read as the failure it is, so her
+        // setup takes the browser's sign-in instead of stopping as if the person had closed the screen
         try {
-            done(id, granted(id, Identity.getAuthorizationClient(activity).getAuthorizationResultFromIntent(data)));
+            AuthorizationResult r = Identity.getAuthorizationClient(activity).getAuthorizationResultFromIntent(data);
+            if (result != Activity.RESULT_OK) { done(id, error("canceled", "the consent screen was closed")); return true; }
+            done(id, granted(id, r));
         } catch (ApiException e) {
             done(id, failure(e));
         }
