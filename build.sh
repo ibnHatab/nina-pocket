@@ -100,7 +100,12 @@ ln -sfn "$(cd -P "$REPO_ROOT" && pwd)" "$R"
    -replace "github.com/nina-ai-dev/nina-google-plugin=$R/nina-google-plugin" \
    -replace "github.com/nina-ai-dev/nina-ha-plugin=$R/nina-ha-plugin" && go mod tidy > /dev/null 2>&1 || true)
 # -s -w: no symbol table or DWARF in libgojni.so (its stack traces keep their function names)
-(cd "$MOD" && PATH="$HOME/go/bin:$PATH" "$gomobile" bind -target=$GOTARGET -androidapi $API -javapkg live.fsttm -trimpath -ldflags "-s -w -buildid=" \
+# gomobile compiles its Java glue with the javac on PATH: JAVA_HOME's first (JDK 21, as F-Droid's build server and CI),
+# since javac 17 and 21 write different class files and the APK would not be F-Droid's byte for byte (2026-12-08:
+# identical once both used 21)
+JBIN="${JAVA_HOME:+$JAVA_HOME/bin:}"
+"${JAVA_HOME:+$JAVA_HOME/bin/}javac" -version 2>&1 | grep -q '^javac 21' || echo "warning: javac is not 21 ($("${JAVA_HOME:+$JAVA_HOME/bin/}javac" -version 2>&1)): the APK will not match F-Droid's build" >&2
+(cd "$MOD" && PATH="$JBIN$HOME/go/bin:$PATH" "$gomobile" bind -target=$GOTARGET -androidapi $API -javapkg live.fsttm -trimpath -ldflags "-s -w -buildid=" \
   -o "$out/bridge.aar" github.com/nina-ai-dev/fsttm-live/pkg/mobile github.com/nina-ai-dev/nina-live/mobile)
 (cd "$out" && unzip -q -o bridge.aar classes.jar "jni/$ABI/*" && cp jni/$ABI/*.so "apk/lib/$ABI/")
 # the wake word (arm64 only; the user, 2026-11-30: no reason for it on older 32-bit devices): openWakeWord's models
