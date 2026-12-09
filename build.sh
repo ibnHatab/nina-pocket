@@ -192,17 +192,8 @@ else
 fi
 cp -rL "$ACASA/ha-ui/www/nina" "$out/assets/nina-ui"
 rm -f "$out/assets/nina-ui"/_test-* "$out/assets/nina-ui/parallax-test.html"
-# her faces and scenes re-encoded for a phone (the maintainer, 2026-12-07: the APK under IzzyOnDroid's 30 MB): WebP
-# quality 72, the same pixels in size (acasa's originals are quality ~90: 8.9 -> about 4.5 MB); without cwebp, as they are
-if command -v cwebp > /dev/null && command -v dwebp > /dev/null; then
-  find "$out/assets/nina-ui/personas" "$out/assets/nina-ui/scenes" -name '*.webp' 2>/dev/null | while read -r f; do
-    dwebp -quiet "$f" -o "$cache/w.png" && cwebp -quiet -q 72 -m 6 "$cache/w.png" -o "$cache/w.webp" &&
-      [ "$(stat -c%s "$cache/w.webp")" -lt "$(stat -c%s "$f")" ] && mv "$cache/w.webp" "$f" || true
-  done || true
-  rm -f "$cache/w.png" "$cache/w.webp"
-else
-  echo "   (no cwebp/dwebp: her faces and scenes as acasa has them)"
-fi
+# her faces and scenes as acasa has them: the same files as on a host (the user, 2026-12-09: smaller phone images
+# are not a target any more; one set of assets)
 # her plugins (nina-live docs/design/plugin-cards.md, plugin-unification.md): each plugin's plugin.yaml, web/ and its
 # WASM module, in plugins/<repo>/ (the phone's nina.yaml lists those it uses); a plugin not checked out beside is left
 # out. The module (plugin.yaml's module: wasm:, built from its cmd/*-module) goes to bin/, as her marketplace installs
