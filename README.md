@@ -14,7 +14,7 @@ through the Clock app). No wake word: she listens while she is in front.
 The app knows no persona: fsttm-live's `pkg/mobile` is the bridge (the mic in, her voice out, the device's
 actions, the start page with her keys), nina-live's `mobile/` (Nina's package in the app, its own Go module there; this repo's `nina/` is only the bind module
 that requires it) registers Nina into it. Her files (the
-catalog with its built image, her character, her config, her face from acasa) are inside the APK and copied
+catalog with its built image, her character, her config, her face from nina-kiosk) are inside the APK and copied
 into the app's private files on the first start and after an update. Her Gemini key and, optionally, her
 place for the weather are typed on the start page and stay on the device.
 
@@ -52,7 +52,7 @@ The arm64 flavor signs in to Google through Google Play services when the phone 
 play-services-auth's AuthorizationClient: Android's own account sheet and Nina's Android OAuth client, matched by
 the package and the release key's certificate); without them (the Fire, arm32) her setup signs in in the browser.
 
-The repos beside this one: `fsttm-live`, `nina-live`, `acasa`, `perotheia-packages/metis-lang` (REPO_ROOT).
+The repos beside this one: `fsttm-live`, `nina-live`, `nina-kiosk`, `perotheia-packages/metis-lang` (REPO_ROOT).
 CI (`.github/workflows/build.yml`) builds both variants from them; refs are inputs of a manual run.
 Signing: `scripts/make-signing-key.sh` (once, by the owner) makes the release key in `~/.config/nina/` and
 sets the CI secrets `KEYSTORE_B64`, `KEYSTORE_PASS`, `KEY_ALIAS`; Gradle signs with `KEYSTORE`/`KEYSTORE_PASS`/
@@ -77,7 +77,7 @@ Nina's dialogue running (Gemini Live, pi on Gemini Flash), turns spoken from Pas
 The jank is the conversation bubble re-rendered on every streamed word; batching those updates (one
 render per animation frame) is the first thing to try if the panel feels slow.
 
-### Her face (acasa's nina-card, `shell.html?remote`), same day
+### Her face (nina-kiosk's nina-card, `shell.html?remote`), same day
 
 At rest, the app's CPU and the WebView's frame time, by setting:
 

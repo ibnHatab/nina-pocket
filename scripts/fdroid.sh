@@ -7,7 +7,7 @@
 #
 # ROOT: the checkouts build.sh reads beside nina-pocket (its REPO_ROOT): fsttm-live, nina-live, nina-narratives (nina-live's
 #   catalog/domains links ../../nina-narratives/devices, so it sits beside nina-live), nina-google-plugin, nina-ha-plugin,
-#   acasa (nina-ha-integration), perotheia-packages/metis-lang; at the commits of PINS.
+#   nina-kiosk (was acasa), perotheia-packages/metis-lang; at the commits of PINS.
 # GO_SRC: a Go source tree (F-Droid's go srclib at the go.mod's version) built here with the system's Go as bootstrap;
 #   without it, the go on PATH (GOTOOLCHAIN=local: no toolchain is downloaded).
 # Env: ANDROID_HOME, ANDROID_NDK_HOME (NDK 27), JAVA_HOME; ORT_TOOLS=system (F-Droid: Debian's cmake and Python modules

@@ -15,7 +15,7 @@
 #
 # The checkouts beside this one (REPO_ROOT, default ..): fsttm-live (the bridge, pkg/mobile),
 # nina-live (Nina: prompts/, catalog/, and her package in the app: mobile/, its own module), nina-google-plugin and
-# nina-ha-plugin (their manifests, cards and WASM modules), acasa (her face: ha-ui/www/nina); nina/ here is only the bind module (bind.go: what is bound),
+# nina-ha-plugin (their manifests, cards and WASM modules), nina-kiosk (her face: ha-ui/www/nina); nina/ here is only the bind module (bind.go: what is bound),
 # perotheia-packages/metis-lang (libmetis_rt; metisc when the catalog's image is not built).
 # Env: ANDROID_HOME (~/Android/Sdk), ANDROID_NDK_HOME (its newest ndk), JAVA_HOME (Gradle's JDK 17+; default Android
 # Studio's /opt/android-studio/jbr when there), KEYSTORE / KEYSTORE_PASS / KEY_ALIAS (Gradle: else
@@ -44,7 +44,9 @@ case "$variant" in
   arm64) GOTARGET=android/arm64 API=26 MIN=26 TARGET=34 ABI=arm64-v8a   CLANG=aarch64-linux-android26 ;;
 esac
 REPO_ROOT="${REPO_ROOT:-$(cd "$here/.." && pwd)}"
-FSTTM="$REPO_ROOT/fsttm-live" NINA="$REPO_ROOT/nina-live" ACASA="$REPO_ROOT/acasa"
+FSTTM="$REPO_ROOT/fsttm-live" NINA="$REPO_ROOT/nina-live" KIOSK="$REPO_ROOT/nina-kiosk"
+# nina-kiosk was acasa (renamed 2026-12-10): an older checkout of it, as F-Droid's recipe may still name it, is read too
+[ -d "$KIOSK" ] || [ ! -d "$REPO_ROOT/acasa" ] || KIOSK="$REPO_ROOT/acasa"
 METIS_LANG_DIR="${METIS_LANG_DIR:-$REPO_ROOT/perotheia-packages/metis-lang}"
 export REPO_ROOT METIS_LANG_DIR
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
@@ -225,9 +227,9 @@ if [ -n "${NINA_SIGNIN_JSON:-}" ]; then
 else
   echo "   (no NINA_SIGNIN_JSON: no Nina sign-in client in this APK; her setup asks for the person's own)"
 fi
-cp -rL "$ACASA/ha-ui/www/nina" "$out/assets/nina-ui"
+cp -rL "$KIOSK/ha-ui/www/nina" "$out/assets/nina-ui"
 rm -f "$out/assets/nina-ui"/_test-* "$out/assets/nina-ui/parallax-test.html"
-# her faces and scenes as acasa has them: the same files as on a host (the user, 2026-12-09: smaller phone images
+# her faces and scenes as nina-kiosk has them: the same files as on a host (the user, 2026-12-09: smaller phone images
 # are not a target any more; one set of assets)
 # her plugins (nina-live docs/design/plugin-cards.md, plugin-unification.md): each plugin's plugin.yaml, web/ and its
 # WASM module, in plugins/<repo>/ (the phone's nina.yaml lists those it uses); a plugin not checked out beside is left

@@ -11,7 +11,7 @@ on:
     inputs:
       fsttm_ref: {description: fsttm-live ref, default: main}
       nina_ref: {description: nina-live ref, default: main}
-      acasa_ref: {description: acasa ref, default: main}
+      kiosk_ref: {description: nina-kiosk ref (her screens), default: main}
       metis_ref: {description: metis-lang ref, default: master}
       narratives_ref: {description: nina-narratives ref (her rules, catalog/domains), default: main}
 
@@ -25,7 +25,7 @@ jobs:
     env:
       FSTTM_REF: ${{ inputs.fsttm_ref || 'main' }}
       NINA_REF: ${{ inputs.nina_ref || 'main' }}
-      ACASA_REF: ${{ inputs.acasa_ref || 'main' }}
+      KIOSK_REF: ${{ inputs.kiosk_ref || 'main' }}
       METIS_REF: ${{ inputs.metis_ref || 'master' }}
     steps:
       - uses: actions/checkout@v5
@@ -44,11 +44,11 @@ jobs:
           }
           get nina-ai-dev/fsttm-live fsttm-live "$FSTTM_REF"
           get nina-ai-dev/nina-live nina-live "$NINA_REF"
-          get nina-ai-dev/nina-ha-integration acasa "$ACASA_REF"
+          get nina-ai-dev/nina-kiosk nina-kiosk "$KIOSK_REF"
           get metis-lang-dev/metis-lang perotheia-packages/metis-lang "$METIS_REF"
           get nina-ai-dev/nina-narratives nina-narratives "${{ inputs.narratives_ref || 'main' }}"   # nina-live's catalog/domains
           for p in nina-household-plugin nina-ha-plugin nina-google-plugin nina-communication-plugin; do get "nina-ai-dev/$p" "$p" main; done   # nina-narratives' plugin domains (the household: the home's interface and map, linked from devices/)
-          for d in fsttm-live nina-live acasa perotheia-packages/metis-lang nina-narratives nina-ha-plugin nina-google-plugin nina-communication-plugin; do echo "$d $(git -C $d log --oneline -1)"; done
+          for d in fsttm-live nina-live nina-kiosk perotheia-packages/metis-lang nina-narratives nina-ha-plugin nina-google-plugin nina-communication-plugin; do echo "$d $(git -C $d log --oneline -1)"; done
       - uses: actions/setup-go@v6
         with: {go-version: '1.26', cache: false}
       - uses: actions/setup-java@v5   # Gradle's JDK (the Android Gradle plugin 8.13)

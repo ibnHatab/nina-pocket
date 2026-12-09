@@ -2,7 +2,7 @@
 # (F-Droid's recipe pins its srclibs to the same commits: fdroiddata metadata/live.nina.pocket.yml)
 fsttm-live 376753da2775ce2c687df0400dfdaafa6d6a88c9
 nina-live 15a69621273f243ea822204a68cadfce08948c0e
-acasa afc8d9b236d3e6b69e9eb21cdcf106561f97ba18
+nina-kiosk afc8d9b236d3e6b69e9eb21cdcf106561f97ba18
 perotheia-packages/metis-lang adc308087cb2783823494e42c190426d844bae31
 nina-narratives 03f0906510ac1aa720710c0f3f2266f5c740d732
 nina-household-plugin 7f353b06838ad90965ef1434ada5c31caecc82a6
