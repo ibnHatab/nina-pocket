@@ -249,7 +249,7 @@ for p in nina-google-plugin nina-ha-plugin; do
 done
 # the app's own plugin, nina-android: its data part (plugin/: the intent table), the copy used until the marketplace's
 # is installed (nina-live mobile/android.go reads the installed one first)
-mkdir -p "$out/assets/plugins/nina-android" && cp -r "$here/plugin/plugin.yaml" "$here/plugin/intents.json" "$here/plugin/web" "$out/assets/plugins/nina-android/"
+mkdir -p "$out/assets/plugins/nina-android" && cp -r "$here/plugin/plugin.yaml" "$here/plugin/intents.json" "$here/plugin/ontology.yaml" "$here/plugin/web" "$out/assets/plugins/nina-android/"
 
 }
 

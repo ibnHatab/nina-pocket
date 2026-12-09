@@ -1,0 +1,22 @@
+# nina-android tied to Nina's ontology (nina-narratives methodology/ONTOLOGY-FIRST.md; checked by ontology/providers.py).
+# Its one tool, android, by its intent: opening something for the person to finish there (a page, a search, the
+# dialer, a text or an email ready to send, a map, the share sheet, an app, the alarms list, a settings screen)
+# changes nothing of the world by itself: a read. Music played in another app, the audiobook's player and the Clock
+# app's alarm or timer are deeds, asked of her rules first (nina-live app/adapter.go: a builtin's tools, tiedBuiltins).
+ontology: nina_ontology
+entities:
+  device: {class: device}        # the phone or tablet itself
+tools:
+  android:
+    class: play
+    by: intent
+    deeds:
+      play_search: begin         # music in another app
+      book_play: resume          # the audiobook plays on
+      book_pause: pause
+      book_back: set             # a little back or forward, the next or previous file: where it plays
+      book_forward: set
+      book_next: set
+      book_previous: set
+      clock_alarm: {deed: begin, class: timer}   # the Clock app's, when the person asks for it by name
+      clock_timer: {deed: begin, class: timer}

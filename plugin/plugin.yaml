@@ -6,7 +6,7 @@
 # 2026-11-29). The app takes the installed copy, else the one it carries (assets plugins/nina-android).
 name: nina-android
 kind: endpoints
-version: 0.2.1
+version: 0.2.2
 line: "the phone or tablet itself: its media player plays her music, and it opens pages, the dialer, messages, maps and apps for her"
 builtin: nina-pocket
 needs: [android, android-actions/1]   # the app's action set this data was written for (intents.json "actions")
