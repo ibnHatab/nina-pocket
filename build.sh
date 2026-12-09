@@ -21,7 +21,9 @@
 # Studio's /opt/android-studio/jbr when there), KEYSTORE / KEYSTORE_PASS / KEY_ALIAS (Gradle: else
 # ~/.config/nina/nina-pocket-release.{jks,pass} when there, else the SDK's debug key; --legacy: else the debug key),
 # VERSION_CODE (default the commits on HEAD), DEBUGGABLE=1 (a developer's own build: run-as, the WebView's inspector;
-# never a release), NINA_SIGNIN_JSON (Nina's Desktop sign-in client's JSON, put in the APK).
+# never a release), NINA_SIGNIN_JSON (Nina's Desktop sign-in client's JSON, put in the APK), EMULATOR=1 (arm64 for
+# Android Studio's x86_64 emulator, whose ARM translation runs it: out/nina-pocket-arm64-emulator.apk; tests only,
+# never a release; see below).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 variant=arm32 store=Open install= mode=gradle
@@ -52,6 +54,8 @@ if [ "$mode" = gradle ]; then
   if [ ! -x "${JAVA_HOME:-/nonexistent}/bin/java" ] && [ -x /opt/android-studio/jbr/bin/java ]; then export JAVA_HOME=/opt/android-studio/jbr; fi
   V=$(echo "${variant:0:1}" | tr a-z A-Z)${variant:1}
   (cd "$here" && ./gradlew --console=plain -q "assemble${V}${store}Release")   # → out/nina-pocket-<apk>.apk (ninaApk<Variant><Store>)
+  # EMULATOR=1: never under a release's name
+  if [ "${EMULATOR:-}" = 1 ]; then mv "$here/out/nina-pocket-$apk.apk" "$here/out/nina-pocket-$apk-emulator.apk"; apk=$apk-emulator; fi
   ls -la "$here/out/nina-pocket-$apk.apk"
   if [ -n "$install" ]; then adb install -r "$here/out/nina-pocket-$apk.apk"; fi
   exit 0
@@ -104,6 +108,35 @@ ln -sfn "$(cd -P "$REPO_ROOT" && pwd)" "$R"
 (cd "$MOD" && go mod edit -replace "github.com/nina-ai-dev/fsttm-live=$R/fsttm-live" -replace "github.com/nina-ai-dev/nina-live=$R/nina-live" \
    -replace "github.com/nina-ai-dev/nina-live/mobile=$R/nina-live/mobile" -replace "github.com/ggerganov/whisper.cpp/bindings/go=$R/nina-live/mobile/whisper-stub" \
    "${plugrep[@]}" && go mod tidy > /dev/null 2>&1 || true)
+# EMULATOR=1 (arm64): under the x86_64 emulator's ARM translation (Berberis) Go's library reads the host's auxiliary
+# vector from /proc/self/auxv, and takes the x86 HWCAP bits for ARM's: CPUID (bit 11), DIT (24), atomics (8). It then
+# runs instructions the translation stops the app at ("Undefined instruction": mrs MIDR_EL1 in the runtime, mrs DIT
+# around cgo calls, mrs ID_AA64ISAR0_EL1 in golang.org/x/sys/cpu, wazero's; claudia, 2026-12-09; GODEBUG=cpu.*=off is
+# read only after). For this build only: a copy of the same Go whose internal/cpu takes no HWCAP on Android, and a
+# copy of the same x/sys whose cpu reads /proc/cpuinfo (as it does on kernels older than 4.11): a plain ARMv8, no
+# optional features. An x86_64 build is no way round: modernc's SQLite (nina-live's wire/kv) makes system calls that
+# Android's filter refuses on x86_64 (lstat ...) and none on ARM, where they do not exist.
+if [ "${EMULATOR:-}" = 1 ]; then
+  [ "$variant" = arm64 ] || { echo "EMULATOR=1: arm64 only" >&2; exit 2; }
+  xsys=$(cd "$MOD" && go list -m -f '{{.Dir}}' golang.org/x/sys)
+  rm -rf "$cache/xsys"; cp -r "$xsys" "$cache/xsys"; chmod -R u+w "$cache/xsys"
+  f="$cache/xsys/cpu/cpu_linux_arm64.go"
+  grep -q '	if err := readHWCAP(); err != nil {' "$f" && grep -q '		if linuxKernelCanEmulateCPUID() {' "$f" ||
+    { echo "EMULATOR=1: x/sys/cpu has changed ($xsys): look again" >&2; exit 1; }
+  sed -i -e 's/	if err := readHWCAP(); err != nil {/	if err := readHWCAP(); true || err != nil { \/\/ nina-pocket EMULATOR=1/' \
+         -e 's/		if linuxKernelCanEmulateCPUID() {/		if false \&\& linuxKernelCanEmulateCPUID() { \/\/ nina-pocket EMULATOR=1/' "$f"
+  (cd "$MOD" && go mod edit -replace "golang.org/x/sys=$cache/xsys")
+  groot=$(go env GOROOT); gv=$(go env GOVERSION); gemu="$here/out/cache/go-emulator"; tag="$gv no-hwcap 2"
+  if [ "$(cat "$gemu/.from" 2>/dev/null)" != "$tag" ]; then
+    rm -rf "$gemu"; cp -r "$groot" "$gemu"; chmod -R u+w "$gemu"
+    f="$gemu/src/internal/cpu/cpu_arm64_android.go"
+    grep -q '	hwcapInit("android")' "$f" || { echo "EMULATOR=1: Go's internal/cpu has changed ($gv): look again" >&2; exit 1; }
+    sed -i 's/	hwcapInit("android")/	HWCap = 0 \/\/ nina-pocket EMULATOR=1\n	hwcapInit("android")/' "$f"
+    echo "$tag" > "$gemu/.from"
+  fi
+  export GOTOOLCHAIN=local PATH="$gemu/bin:$PATH"
+  echo "   (EMULATOR=1: $gv and x/sys $(basename "$xsys"), no HWCAP: a plain ARMv8)"
+fi
 # -s -w: no symbol table or DWARF in libgojni.so (its stack traces keep their function names)
 # gomobile compiles its Java glue with the javac on PATH: JAVA_HOME's first (JDK 21, as F-Droid's build server and CI),
 # since javac 17 and 21 write different class files and the APK would not be F-Droid's byte for byte (2026-12-08:
@@ -116,7 +149,9 @@ JBIN="${JAVA_HOME:+$JAVA_HOME/bin:}"
 # the wake word (arm64 only; the user, 2026-11-30: no reason for it on older 32-bit devices): openWakeWord's models
 # and Microsoft's ONNX runtime for Android (the AAR from Maven Central, checked against its sha1; cached)
 rm -rf "$out/assets/models"
-if [ "$variant" = arm64 ]; then
+# EMULATOR=1: none (onnxruntime's start, probing the processor, takes the emulator's ARM translation down with a
+# signal it cannot pass on; the app goes on without the wake word, as arm32)
+if [ "$variant" = arm64 ] && [ "${EMULATOR:-}" != 1 ]; then
   ORT_V=1.32.0; ORT_SHA1=e66a7eab2d1ce3118eb0cfb75ef190c2f4a83024   # pinned (nina-lead's review): a replaced artifact fails
   ORT_AAR="$HOME/.cache/nina-pocket/onnxruntime-android-$ORT_V.aar"
   ORT_URL="https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/$ORT_V/onnxruntime-android-$ORT_V.aar"
