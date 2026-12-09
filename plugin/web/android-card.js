@@ -5,30 +5,32 @@ const panelOf = () => (location.port === "8770" ? location.origin : `http://${lo
 const OPENS = ["a web page", "a web search", "the dialer with a number (it does not call)", "a text message or an email, ready to send",
   "a place on the map, directions", "the share sheet", "an app by its name", "music in another app", "the Clock's alarm and timer",
   "a settings screen (Wi-Fi, Bluetooth, sound, display, apps, battery)"];
-class NinaAndroidCard extends HTMLElement {
+// On her card frame and sheet (window.Nina.Base, nina-ui.js; the user, 2026-12-09: "move the Android card onto the
+// shared switch"): its on-or-off settings her switch, its rows, buttons and notes hers; no style of its own.
+await customElements.whenDefined("nina-whatsapp-card"); // nina-cards.js loaded: window.Nina is there
+const { Base } = window.Nina;
+class NinaAndroidCard extends Base {
   setConfig(c) {
     this.c = c || {};
     if (this.root) return;
-    this.root = this.attachShadow({ mode: "open" });
-    this.root.innerHTML = `<style>
-      .card { border-radius: 14px; padding: 14px 16px; color: #f3eee8; font: 14px/1.45 Roboto, "Noto Sans", system-ui, sans-serif;
-              background: linear-gradient(180deg, rgba(36,30,28,.96), rgba(22,19,18,.98)); }
-      h3 { margin: 0 0 2px; font-size: 16px; font-weight: 500; } .sub { opacity: .7; font-size: .85em; margin-bottom: 8px; }
-      ul { margin: 6px 0 0 18px; padding: 0; } li { margin: 1px 0; } .v { margin: 8px 0 0; }
-      button { border: 0; border-radius: 999px; padding: 7px 16px; font: inherit; cursor: pointer; background: #d97757; color: #fff; margin-top: 10px; }
-      button.ghost { background: rgba(255,255,255,.1); color: #f3eee8; } .msg { font-size: .85em; opacity: .8; margin-left: 8px; }</style>
-      <div class="card"><h3>Android</h3><div class="sub">this phone or tablet: its media player plays her music, and she opens things on it for you (you finish them there)</div>
-      <div>She can open:</div><ul>${OPENS.map((o) => `<li>${o}</li>`).join("")}</ul>
-      <div class="v"></div><div><button class="up" hidden></button><span class="msg"></span></div>
-      <div class="near" hidden><h3 style="margin-top:14px">In the background</h3>
-        <label style="display:block"><input type="checkbox" class="nbg"> <b>Running in the background</b>: she keeps going behind other apps (a notification stays): her words come as notifications, and this phone stays the owner's at a paired place. Off, Android may suspend her until you open her.</label>
-        <label style="display:block;margin-top:8px"><input type="checkbox" class="nls"> <b>Listening in the background</b>: you can call her by her name while another app is in front (a book, music): it pauses while you talk</label>
-        <div class="sub nbgnote"></div>
-        <h3 style="margin-top:14px">The owner's phone</h3>
-        <div class="sub">paired with a place's Nina, this phone is its owner while it is near her: what anyone asks there is done without asking back</div>
+    const el = this.frame("explain", 2, "mdi:cellphone", "Android",
+      "this phone or tablet: its media player plays her music, and she opens things on it for you (you finish them there)");
+    // what may be hidden is a plain div (her sheet's .row is a flex box: hidden would not hide it)
+    el.innerHTML = `
+      <div class="note">She can open:</div><ul class="note">${OPENS.map((o) => `<li>${o}</li>`).join("")}</ul>
+      <div class="note v"></div><div class="row"><div hidden class="uprow"><button class="up"></button></div><span class="note msg"></span></div>
+      <div class="near" hidden>
+        <div class="row"><label>In the background</label><input type="checkbox" class="nbg" aria-label="running in the background"></div>
+        <div class="note">She keeps going behind other apps (a notification stays): her words come as notifications, and this phone stays the owner's at a paired place. Off, Android may suspend her until you open her.</div>
+        <div class="row"><label>Listening</label><input type="checkbox" class="nls" aria-label="listening in the background"></div>
+        <div class="note">You can call her by her name while another app is in front (a book, music): it pauses while you talk.</div>
+        <div class="note nbgnote"></div>
+        <div class="row"><label>The owner's phone</label></div>
+        <div class="note">Paired with a place's Nina, this phone is its owner while it is near her: what anyone asks there is done without asking back.</div>
         <div class="nplaces"></div>
-        <div><button class="nscan">Scan the pairing code</button><button class="ghost npaste" style="margin-left:8px">Paste its text</button><span class="msg nmsg"></span></div>
-        <div class="ntextrow" hidden><input class="ntext" placeholder="nina-pair:1:…" style="width:62%;font:inherit;padding:6px 10px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.4);color:#fff;margin-top:8px"><button class="nok" style="margin-left:8px">Pair</button></div></div></div>`;
+        <div class="row"><button class="nscan">Scan the pairing code</button><button class="ghost npaste">Paste its text</button></div>
+        <div class="note nmsg"></div>
+        <div class="ntextrow" hidden><div class="row"><input class="ntext" placeholder="nina-pair:1:…"><button class="nok">Pair</button></div></div></div>`;
     const q = (s) => this.root.querySelector(s);
     q(".up").addEventListener("click", async () => {
       const act = this.installed ? ["plugin_uninstall", "nina-android"] : ["plugin_install", "nina-android"];
@@ -45,11 +47,12 @@ class NinaAndroidCard extends HTMLElement {
       if (!n.available) return;
       const box = q(".nplaces"); box.textContent = "";
       for (const p of n.places || []) {
-        const row = document.createElement("div"), b = document.createElement("button");
-        row.textContent = `Paired with ${p}` + (n.state === "on" ? ": her signal is on" : n.state && n.state !== "off" ? `: ${n.state}` : "");
-        b.textContent = "Unpair"; b.className = "ghost"; b.style.marginLeft = "8px";
+        const row = document.createElement("div"), t = document.createElement("span"), b = document.createElement("button");
+        row.className = "row";
+        t.textContent = `Paired with ${p}` + (n.state === "on" ? ": her signal is on" : n.state && n.state !== "off" ? `: ${n.state}` : "");
+        b.textContent = "Unpair"; b.className = "ghost";
         b.addEventListener("click", () => { app.nearUnpair(p); drawNear("forgotten on this phone; remove it on her card at the place too"); });
-        row.appendChild(b); box.appendChild(row);
+        row.append(t, b); box.appendChild(row);
       }
       q(".nbg").checked = !!n.background;
       q(".nls").checked = !!n.background && !!n.listen; q(".nls").disabled = !n.background;
@@ -80,7 +83,7 @@ class NinaAndroidCard extends HTMLElement {
     this.installed = !!i;
     const q = (s) => this.root.querySelector(s);
     q(".v").textContent = i ? `Updated from ${i.marketplace}: ${i.version}${i.commit ? " (" + i.commit + ")" : ""}.` : "The app's own copy" + (a?.version ? `; ${a.version} is in the marketplace.` : ".");
-    if (a?.upgradable) { const b = q(".up"); b.hidden = false; b.textContent = i ? "Use the app's own" : "Update"; b.className = i ? "up ghost" : "up"; }
+    if (a?.upgradable) { const b = q(".up"); q(".uprow").hidden = false; b.textContent = i ? "Use the app's own" : "Update"; b.className = i ? "up ghost" : "up"; }
   }
 }
 if (!customElements.get("nina-android-card")) customElements.define("nina-android-card", NinaAndroidCard);
