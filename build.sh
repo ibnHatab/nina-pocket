@@ -268,7 +268,7 @@ sed 's|<manifest |<manifest package="live.nina.pocket" |' "$here/AndroidManifest
 
 echo "== java (javac, d8)"
 javac -nowarn -Xlint:-options -source 8 -target 8 -bootclasspath "$JAR" -cp "$out/classes.jar" -d "$out/classes" \
-  $(find "$here/src" "$here/src-noplay" -name '*.java')   # src-noplay: no Google Play services here
+  $(find "$here/src" "$here/src-noplay" "$here/src-nonear" -name '*.java')   # src-noplay: no Google Play services here; src-nonear: no Near (its service and manifest are Gradle's arm64 build's)
 "$BT/d8" --min-api $MIN --lib "$JAR" --output "$out/apk" $(find "$out/classes" -name '*.class') "$out/classes.jar"
 
 echo "== apk (zip, zipalign, apksigner)"
