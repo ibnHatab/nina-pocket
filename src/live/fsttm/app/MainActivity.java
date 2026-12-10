@@ -367,15 +367,20 @@ public class MainActivity extends Activity implements Speaker, Device {
     // audio focus while she and the person talk (hush) and given back when she sleeps (continue).
     static final String OTHER = "phone-player";
     boolean otherOn;      // another app plays, or is paused by her hush
+    long ownSoundAt;      // when her own narration (say) last played: music to the device, not another app's
     long otherTold;       // when she was last told (again every 30 s while it plays: a screen's report goes stale)
     boolean playAfter;    // the book is to play on once she gives the sound back
     final android.os.Handler otherTick = new android.os.Handler(android.os.Looper.getMainLooper());
     final Runnable otherPoll = new Runnable() { public void run() {
         try {
             AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
-            boolean own = radio != null && radioStarted && hushedUrl == null; // her own radio is music too
-            boolean on = focused || (am.isMusicActive() && !own);
             long now = System.currentTimeMillis();
+            // her own sound is not another app's: her radio, and the device's voice narrating her setup (say), which
+            // plays as music too, and is still heard as music for a moment after it ends (the maintainer, 2026-12-10:
+            // her own sound at her start, told as a program, sent her to sleep)
+            if (tts != null && ttsReady && tts.isSpeaking()) ownSoundAt = now;
+            boolean own = radio != null && radioStarted && hushedUrl == null || now - ownSoundAt < 3000;
+            boolean on = focused || (am.isMusicActive() && !own);
             if (on != otherOn || (on && now - otherTold > 30000)) {
                 if (on != otherOn) Log.i(TAG, "sound: another app " + (on ? "plays" : "is quiet"));
                 boolean changed = on != otherOn;
