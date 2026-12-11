@@ -94,8 +94,8 @@ public class BackgroundService extends Service {
         Notification.Builder b = new Notification.Builder(this, CHANNEL);
         PendingIntent back = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE);
-        String what = (Near.listen(this) ? (wakeWord ? "Listening for her name" : "Not listening: her wake word is off") : "")
-                + (places.isEmpty() ? "" : (Near.listen(this) ? "; t" : "T") + "his phone is the owner's at " + places);
+        String what = Near.heard ? "Her mic is on" : Near.listen(this) ? (wakeWord ? "Listening for her name" : "Not listening: her wake word is off") : "";
+        if (!places.isEmpty()) what += (what.isEmpty() ? "T" : "; t") + "his phone is the owner's at " + places;
         return b.setContentTitle(text == null ? "Nina" : "Nina said")
                 .setContentText(text == null ? what : text)
                 .setStyle(text == null ? null : new Notification.BigTextStyle().bigText(text))
@@ -103,8 +103,9 @@ public class BackgroundService extends Service {
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
-        places = android.text.TextUtils.join(", ", Near.places(this).keySet());
-        boolean mic = Near.listen(this) && checkSelfPermission("android.permission.RECORD_AUDIO") == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        boolean bg = Near.background(this); // running in the background asked for; else only her mic (Near.heard)
+        places = bg ? android.text.TextUtils.join(", ", Near.places(this).keySet()) : "";
+        boolean mic = (Near.heard || bg && Near.listen(this)) && checkSelfPermission("android.permission.RECORD_AUDIO") == android.content.pm.PackageManager.PERMISSION_GRANTED;
         boolean ble = !places.isEmpty() && Near.permitted(this);
         if (!mic && !ble) { stopSelf(); return START_NOT_STICKY; }
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);

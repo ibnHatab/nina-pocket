@@ -113,6 +113,17 @@ final class Near {
         if (on) e.putBoolean("background", true);
         e.commit(); start(c);
     }
+    /** heard: her mic is on and her screen is hers (MainActivity: in front, or the screen gone off with her in front).
+     *  The service then runs with the microphone type, Android 9+ silencing the mic of an app whose screen went off
+     *  (the emulator, Android 16: silenced 20 s after): her mic switched on is her listening, the screen on or off (the
+     *  maintainer, 2026-12-12). Started while she is in front (Android 14+ allows a microphone service only then). */
+    static volatile boolean heard;
+    static void heard(Context c, boolean on) {
+        if (heard == on) return;
+        heard = on;
+        start(c);
+    }
+
     /** listening: the mic may stay on with her screen not in front: both asked for, the service on, her wake word in use. */
     static boolean listening(Context c) { return background(c) && listen(c) && BackgroundService.running && BackgroundService.wakeWord; }
 
@@ -121,7 +132,7 @@ final class Near {
     static void start(Context c) {
         Context app = c.getApplicationContext();
         try {
-            if (!background(app)) { app.stopService(new Intent(app, BackgroundService.class)); return; }
+            if (!background(app) && !heard) { app.stopService(new Intent(app, BackgroundService.class)); return; }
             app.startForegroundService(new Intent(app, BackgroundService.class));
         } catch (Exception e) { Log.w(TAG, "background: the service: " + e); } // Android 12+: not from behind; at her next opening
     }

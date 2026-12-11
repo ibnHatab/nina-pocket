@@ -481,6 +481,8 @@ public class MainActivity extends Activity implements Speaker, Device {
      *  (Near.listening), plain until she is awake; else off. */
     void startMic() {
         boolean hers = front || dark;
+        // her mic on, her screen hers: the service that keeps it heard with the screen off (Near.heard: arm64, Android 9+)
+        Near.heard(this, micOn && hers && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED);
         if (!micOn || (!hers && !Near.listening(this))) { stopMic(); return; }
         boolean plain = hers ? false : !herAwake || headset();
         // behind, asleep, while another app plays (a book): the echo-cancelling source without the call's mode, so that
