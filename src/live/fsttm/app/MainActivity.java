@@ -153,10 +153,13 @@ public class MainActivity extends Activity implements Speaker, Device {
             }
         });
         setContentView(web);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON // she is on screen while in front
-                | WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED     // her tablet: over a swipe lock screen
-                | WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
-                | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED // her tablet: over a swipe lock screen
+                | WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD);
+        // the screen is the device's: it goes off as the device's settings say, and stays off when she wakes (the
+        // maintainer, 2026-12-12: kept on, it was on all the time; turned on, a phone in a pocket with headphones lit
+        // up). No FLAG_KEEP_SCREEN_ON, no FLAG_TURN_SCREEN_ON: with it Android 7 woke the screen at every layout of her
+        // window, and the Fire 7's lock screen turns the display to portrait as it goes off: the power button's screen
+        // came back a second later. With her screen off she still hears (dark, startMic).
         int vmin = AudioTrack.getMinBufferSize(VOICE_RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
         // her voice as a call's voice (2026-11-29, the Pixel: the mic heard her, garbled, as the person's words): the
         // platform's echo canceller subtracts what plays on the call path; a short buffer, so her end is her end
@@ -304,9 +307,11 @@ public class MainActivity extends Activity implements Speaker, Device {
     }
 
     static volatile boolean front; // her screen is in front (NearService: her words go to its notification when not)
+    static volatile boolean dark;  // her screen was in front when the screen went off (onPause): she hears as in front
     @Override protected void onResume() {
         super.onResume();
         front = true;
+        dark = false;
         self = this;
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1);
@@ -343,8 +348,11 @@ public class MainActivity extends Activity implements Speaker, Device {
 
     @Override protected void onPause() {
         super.onPause();
+        // the screen went off with her in front: no other app came in front of her, she still hears as in front
+        android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+        dark = front && pm != null && !pm.isInteractive();
         front = false;
-        startMic(); // off whenever she is not in front, unless listening in the background is asked for (plain then)
+        startMic(); // off when another app is in front, unless listening in the background is asked for (plain then)
     }
 
     // The mic has two modes. In front (and awake behind, with no headset): the call's (VOICE_COMMUNICATION, the device in a
@@ -468,11 +476,15 @@ public class MainActivity extends Activity implements Speaker, Device {
         return false;
     }
 
-    /** startMic: the mic as it should be now: in front, on; behind, on only when listening in the background is asked
-     *  for and her wake word is in use (Near.listening), plain until she is awake; else off. */
+    /** startMic: the mic as it should be now: in front, or her screen in front when the screen went off (dark), on, as
+     *  in front; behind another app, on only when listening in the background is asked for and her wake word is in use
+     *  (Near.listening), plain until she is awake; else off. */
     void startMic() {
-        if (!micOn || (!front && !Near.listening(this))) { stopMic(); return; }
-        boolean plain = front ? false : !herAwake || headset();
+        boolean hers = front || dark;
+        // her mic on, her screen hers: the service that keeps it heard with the screen off (Near.heard: arm64, Android 9+)
+        Near.heard(this, micOn && hers && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED);
+        if (!micOn || (!hers && !Near.listening(this))) { stopMic(); return; }
+        boolean plain = hers ? false : !herAwake || headset();
         // behind, asleep, while another app plays (a book): the echo-cancelling source without the call's mode, so that
         // her name is heard over the phone's own speaker and the book sounds as it did
         boolean cancel = plain && otherOn && !headset();
